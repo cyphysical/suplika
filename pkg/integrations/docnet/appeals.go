@@ -1,4 +1,3 @@
-// Package docnet reads from Megapolis.DocNet through a UnityBase connection.
 package docnet
 
 import (
@@ -9,18 +8,8 @@ import (
 	"io"
 	"time"
 
-	ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
+	ub "github.com/cyphysical/suplika/pkg/integrations/docnet/internal/unitybase"
 )
-
-// Client reads DocNet records through a UnityBase connection.
-type Client struct {
-	conn *ub.Conn
-}
-
-// New returns a client that sends its requests through conn.
-func New(conn *ub.Conn) *Client {
-	return &Client{conn: conn}
-}
 
 // Appeal is a citizen's written appeal (DocNet entity doc_appldoc), without personal or text fields.
 type Appeal struct {
@@ -34,7 +23,7 @@ type Appeal struct {
 	ModifiedAt time.Time
 	// File is the metadata of the appeal's main document (its scan), or nil when it has none. Fetch the content with
 	// Client.AppealDocument.
-	File *ub.FileMeta
+	File *FileMeta
 }
 
 // appealEntity applies the account's access rights; the base registry doc_document does not, so it is never read.
@@ -44,7 +33,7 @@ const appealEntity = "doc_appldoc"
 const appealDocumentAttr = "document"
 
 // ListAppeals returns up to limit appeals the account can see, most recently modified first.
-// Errors from the connection, such as ub.ErrAccessDenied, are returned unchanged.
+// A request the account has no rights for returns an error matching ErrAccessDenied.
 func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("docnet: ListAppeals: limit must be at least 1, got %d", limit)
@@ -73,8 +62,8 @@ func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
 }
 
 // AppealDocument downloads the main document of the appeal with the given ID. The caller must close the returned
-// body. The content is not checked; compare it with Appeal.File using ub.VerifyFile. A missing file is an error that
-// matches ub.ErrNotFound.
+// body. The content is not checked; compare it with Appeal.File using VerifyFile. A missing file is an error that
+// matches ErrNotFound.
 func (c *Client) AppealDocument(ctx context.Context, appealID int64) (io.ReadCloser, error) {
 	return c.conn.GetDocument(ctx, ub.DocumentRef{Entity: appealEntity, Attribute: appealDocumentAttr, ID: appealID})
 }

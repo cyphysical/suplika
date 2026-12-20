@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
+	ub "github.com/cyphysical/suplika/pkg/integrations/docnet/internal/unitybase"
 )
 
 // serve starts a fake server that answers POST /ubql with status and body, and checks the request it gets.

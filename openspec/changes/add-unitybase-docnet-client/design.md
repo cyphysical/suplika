@@ -31,9 +31,13 @@
 
 ### Packages
 
-- `pkg/integrations/unitybase` (package `unitybase`, imported as `ub` by convention): `Config`, `Conn`, `Repository`,
-  conditions, rows, errors. Knows nothing about DocNet.
-- `pkg/integrations/docnet`: `Client` wrapping a `*ub.Conn`, `Appeal`, `ListAppeals`.
+- `pkg/integrations/docnet/internal/unitybase` (package `unitybase`, imported as `ub` by convention): `Config`, `Conn`,
+  `Repository`, conditions, rows, errors. Knows nothing about DocNet. It is internal to `docnet`, so only `docnet` can
+  import it until another package needs it.
+- `pkg/integrations/docnet`: `Config`, `Client`, `Appeal`, `ListAppeals`, `AppealDocument`. Its exported API names no
+  `ub` type, since other packages cannot import `ub`: what callers need from `ub` is exposed from `docnet` as type
+  aliases (`FileMeta`, `Error`), the same error values (`ErrAccessDenied`, `ErrNotFound`, `ErrIntegrity`) and a
+  `VerifyFile` wrapper, so `errors.Is` and `errors.As` work with either name.
 - Alternative: one `docnet` package. Rejected because the platform logic is reusable and matches how UnityBase itself
   splits its client from applications.
 
@@ -91,14 +95,15 @@ cancellation.
 - `ub.VerifyFile(content, meta)` compares size and MD5 and returns an error matching `ub.ErrIntegrity`. It is
   separate from the download because checking needs the whole content in memory; the caller decides.
 - `docnet.Client.AppealDocument(ctx, appealID)` downloads `doc_appldoc.document`. `ListAppeals` selects `document` too,
-  so each `Appeal` carries `File *ub.FileMeta` without an extra request.
+  so each `Appeal` carries `File *FileMeta` without an extra request.
 - Alternative: downloading inside `ListAppeals`. Rejected: one listing would trigger a download per appeal behind the
   caller's back, with no good way to report a single missing file.
 
 ### DocNet appeals
 
-`docnet.New(conn)` returns a `*Client`. `ListAppeals(ctx, limit int) ([]Appeal, error)` fails for `limit < 1`, then
-selects `ID, regNumber, regDate, mi_wfState, mi_modifyDate` from `doc_appldoc`, ordered by `mi_modifyDate` descending.
+`docnet.New(docnet.Config{BaseURL, User, HTTPClient})` creates the `ub` connection and returns `(*Client, error)`.
+`ListAppeals(ctx, limit int) ([]Appeal, error)` fails for `limit < 1`, then selects `ID, regNumber, regDate,
+mi_wfState, mi_modifyDate` from `doc_appldoc`, ordered by `mi_modifyDate` descending.
 
 `Appeal{ID int64, RegNumber string, RegDate time.Time, State string, ModifiedAt time.Time}`. A null registration
 number or date becomes the zero value. A missing column or a value of the wrong type is an error naming the attribute.

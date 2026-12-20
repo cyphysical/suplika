@@ -8,8 +8,8 @@ appeals through one endpoint, so later work (the syncer, #2) has something to bu
 
 ## What Changes
 
-- Add the package `pkg/integrations/unitybase`, imported as `ub`: a client for the UnityBase platform that DocNet runs
-  on.
+- Add the package `pkg/integrations/docnet/internal/unitybase`, imported as `ub`: a client for the UnityBase platform
+  that DocNet runs on. It is internal to `docnet` until another package needs it.
 	- A connection built from an explicit `Config` passed by the caller: base URL, user and HTTP client. TLS settings,
 	  such as accepting a self-signed certificate, belong to the caller's HTTP client. The package reads no
 	  environment variables or files and has no hidden defaults.
@@ -21,6 +21,9 @@ appeals through one endpoint, so later work (the syncer, #2) has something to bu
 	- File attributes: their metadata decoded, their content downloaded from `GET /getDocument`, and a separate check
 	  of content against the recorded size and MD5.
 - Add the package `pkg/integrations/docnet` on top of a `ub` connection:
+	- `New` takes a `Config` with the same three settings and creates the connection itself. The package exposes
+	  `FileMeta`, `Error`, `ErrAccessDenied`, `ErrNotFound`, `ErrIntegrity` and `VerifyFile`, so callers never need
+	  `ub`.
 	- `ListAppeals` reads written appeals from `doc_appldoc` and returns their ID, registration number and date, state,
 	  modification time and the metadata of their main document. No personal fields are read.
 	- `AppealDocument` downloads an appeal's main document (its scan).

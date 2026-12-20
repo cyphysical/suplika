@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/cyphysical/suplika/pkg/integrations/docnet"
-	ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
 )
 
 func connect(t *testing.T) *docnet.Client {
@@ -49,12 +48,12 @@ func connect(t *testing.T) *docnet.Client {
 	}
 
 	httpClient := &http.Client{Timeout: 30 * time.Second, Transport: transport}
-	conn, err := ub.New(ub.Config{BaseURL: baseURL, User: user, HTTPClient: httpClient})
+	client, err := docnet.New(docnet.Config{BaseURL: baseURL, User: user, HTTPClient: httpClient})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return docnet.New(conn)
+	return client
 }
 
 // envFlag reports whether the environment variable name is "1" or "true".
@@ -164,7 +163,7 @@ func TestAppealDocument(t *testing.T) {
 		t.Fatalf("appeal %d: reading document: %v", appeal.ID, err)
 	}
 
-	if err := ub.VerifyFile(content, *appeal.File); err != nil {
+	if err := docnet.VerifyFile(content, *appeal.File); err != nil {
 		t.Fatalf("appeal %d: %v", appeal.ID, err)
 	}
 

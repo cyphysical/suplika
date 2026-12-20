@@ -1,6 +1,6 @@
 # Tasks
 
-## 1. UnityBase client (`pkg/integrations/unitybase`)
+## 1. UnityBase client (`pkg/integrations/docnet/internal/unitybase`)
 
 - [x] 1.1 Add `Config`, `Conn` and `New`, failing on a missing base URL, user or HTTP client; verify `go vet ./...`
   passes
@@ -27,3 +27,5 @@
 - [x] 3.2 Add `Appeal.File` and `AppealDocument` to `docnet`, and an integration test that downloads and checks one
   appeal's document and saves it to `DOCNET_DOWNLOAD_DIR`; verify `make test-integration` passes and the file appears
   in `downloads.local/`
+- [x] 3.3 Move `ub` to `pkg/integrations/docnet/internal/unitybase` and expose `Config`, `New(cfg)`, `FileMeta`,
+  `Error`, the error values and `VerifyFile` from `docnet`; verify `go vet`, the unit tests and `make lint` pass

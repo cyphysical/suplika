@@ -10,7 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
+	ub "github.com/cyphysical/suplika/pkg/integrations/docnet/internal/unitybase"
 )
 
 func TestGetDocument(t *testing.T) {

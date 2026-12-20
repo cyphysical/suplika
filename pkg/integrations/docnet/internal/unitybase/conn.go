@@ -2,7 +2,7 @@
 //
 // It is usually imported as ub:
 //
-//	import ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
+//	import ub "github.com/cyphysical/suplika/pkg/integrations/docnet/internal/unitybase"
 //
 // The package takes all its settings from the caller and reads no environment variables or files.
 package unitybase
