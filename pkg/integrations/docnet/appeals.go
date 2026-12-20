@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	ub "github.com/cyphysical/suplika/pkg/integrations/unitybase"
@@ -31,10 +32,16 @@ type Appeal struct {
 	// State is the workflow state (mi_wfState), such as "ONCONSIDERATION".
 	State      string
 	ModifiedAt time.Time
+	// File is the metadata of the appeal's main document (its scan), or nil when it has none. Fetch the content with
+	// Client.AppealDocument.
+	File *ub.FileMeta
 }
 
 // appealEntity applies the account's access rights; the base registry doc_document does not, so it is never read.
 const appealEntity = "doc_appldoc"
+
+// appealDocumentAttr is the file attribute holding an appeal's main document.
+const appealDocumentAttr = "document"
 
 // ListAppeals returns up to limit appeals the account can see, most recently modified first.
 // Errors from the connection, such as ub.ErrAccessDenied, are returned unchanged.
@@ -44,7 +51,7 @@ func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
 	}
 
 	rows, err := c.conn.Repository(appealEntity).
-		Attrs("ID", "regNumber", "regDate", "mi_wfState", "mi_modifyDate").
+		Attrs("ID", "regNumber", "regDate", "mi_wfState", "mi_modifyDate", appealDocumentAttr).
 		OrderByDesc("mi_modifyDate").
 		Limit(limit).
 		Select(ctx)
@@ -63,6 +70,13 @@ func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
 	}
 
 	return appeals, nil
+}
+
+// AppealDocument downloads the main document of the appeal with the given ID. The caller must close the returned
+// body. The content is not checked; compare it with Appeal.File using ub.VerifyFile. A missing file is an error that
+// matches ub.ErrNotFound.
+func (c *Client) AppealDocument(ctx context.Context, appealID int64) (io.ReadCloser, error) {
+	return c.conn.GetDocument(ctx, ub.DocumentRef{Entity: appealEntity, Attribute: appealDocumentAttr, ID: appealID})
 }
 
 func appealFromRow(row ub.Row) (Appeal, error) {
@@ -88,6 +102,15 @@ func appealFromRow(row ub.Row) (Appeal, error) {
 	}
 
 	if a.ModifiedAt, err = timeAttr(row, "mi_modifyDate", false); err != nil {
+		return a, fmt.Errorf("appeal %d: %w", a.ID, err)
+	}
+
+	v, err := value(row, appealDocumentAttr)
+	if err != nil {
+		return a, err
+	}
+
+	if a.File, err = ub.ParseFileMeta(v); err != nil {
 		return a, fmt.Errorf("appeal %d: %w", a.ID, err)
 	}
 

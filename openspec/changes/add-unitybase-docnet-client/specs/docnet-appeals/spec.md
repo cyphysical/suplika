@@ -40,8 +40,8 @@ such as its short summary.
 #### Scenario: Requested attributes
 
 - **WHEN** a caller lists appeals
-- **THEN** the request asks only for the ID, registration number, registration date, workflow state and modification
-  time
+- **THEN** the request asks only for the ID, registration number, registration date, workflow state, modification
+  time and the main document's metadata
 
 ### Requirement: Errors passed through
 
@@ -51,3 +51,29 @@ Errors from the connection SHALL reach the caller unchanged, so an access-denied
 
 - **WHEN** DocNet refuses the select with `Access deny`
 - **THEN** the caller gets an error identified as access denied, and no appeals
+
+### Requirement: Main document metadata
+
+Each listed appeal SHALL carry the metadata of its main document (original name, content type, size, MD5, revision),
+or none when the appeal has no document. The original name can contain personal data.
+
+#### Scenario: Appeal with a scan
+
+- **WHEN** a caller lists appeals and an appeal has a scanned document
+- **THEN** that appeal carries the document's content type, size and MD5
+
+#### Scenario: Appeal without a document
+
+- **WHEN** an appeal has no document
+- **THEN** it is returned with no document metadata, not as an error
+
+### Requirement: Downloading the main document
+
+A caller SHALL be able to download an appeal's main document by the appeal's ID, as a stream of its content, through
+the appeal entity's access rights. The content SHALL NOT be checked implicitly.
+
+#### Scenario: Download and check
+
+- **WHEN** a caller downloads the main document of an appeal returned by a listing, and checks it against that
+  appeal's document metadata
+- **THEN** the content's size and MD5 match the metadata

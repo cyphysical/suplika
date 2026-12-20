@@ -17,18 +17,23 @@ appeals through one endpoint, so later work (the syncer, #2) has something to bu
 	- A query builder modelled on `ClientRepository` from UnityBase's JS client `@unitybase/ub-pub`, written the way
 	  Go's squirrel is: `Repository`, `Attrs`, `Where`, `OrderBy`, `OrderByDesc`, `Limit`, `Start`, `ToUBQL`, `Select`.
 	- `Select` sends a `select` to `POST /ubql` and returns rows keyed by column name.
-	- DocNet's error responses become Go errors: `ErrAccessDenied` and a general `*Error`.
-- Add the package `pkg/integrations/docnet` on top of a `ub` connection, with one helper: `ListAppeals`, which reads
-  written appeals from `doc_appldoc` and returns their ID, registration number and date, state and modification time.
-  No personal fields are read.
+	- DocNet's error responses become Go errors: `ErrAccessDenied`, `ErrNotFound` and a general `*Error`.
+	- File attributes: their metadata decoded, their content downloaded from `GET /getDocument`, and a separate check
+	  of content against the recorded size and MD5.
+- Add the package `pkg/integrations/docnet` on top of a `ub` connection:
+	- `ListAppeals` reads written appeals from `doc_appldoc` and returns their ID, registration number and date, state,
+	  modification time and the metadata of their main document. No personal fields are read.
+	- `AppealDocument` downloads an appeal's main document (its scan).
 - Tests:
-	- Three unit tests in `ub`, with no network, for what the integration test cannot reach: mapping DocNet's error
-	  responses (access denied, a bare HTTP 500), builder calls returning independent copies, and the request `ToUBQL`
-	  produces. No unit tests in `docnet`.
-	- One integration test that reads appeals from the test server, run only with the `integrations` or `docnet` build
-	  tag. DocNet accepts the login only from whitelisted IP addresses, so it runs only from such a machine.
-- Out of scope: linked records (resolutions, requests, replies), file downloads, writes, incremental fetching and
-  storage, `getDomainInfo`, retries.
+	- Unit tests in `ub`, with no network, for what the integration tests cannot reach: mapping DocNet's error
+	  responses (access denied, a bare HTTP 500, a missing file), builder calls returning independent copies, the
+	  request `ToUBQL` produces, file metadata, the download request and the integrity check. No unit tests in
+	  `docnet`.
+	- Integration tests that list appeals and download one appeal's document from the test server, run only with the
+	  `integrations` or `docnet` build tag. DocNet accepts the login only from whitelisted IP addresses, so they run
+	  only from such a machine. The downloaded document can be kept in a git-ignored folder to look at.
+- Out of scope: linked records (resolutions, requests, replies), attachments (`doc_attachment`), writes, incremental
+  fetching and storage, `getDomainInfo`, retries.
 
 ## Capabilities
 

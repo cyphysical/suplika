@@ -18,3 +18,12 @@
 - [x] 2.2 Add the integration test tagged `integrations || docnet`, which reads the `DOCNET_*` settings itself and
   lists 5 appeals; verify it passes with `set -a; . ./.env.local; set +a; go test -tags docnet
   ./pkg/integrations/docnet/` and logs only the count and IDs
+
+## 3. Appeal documents
+
+- [x] 3.1 Add `FileMeta`, `ParseFileMeta`, `GetDocument`, `ErrNotFound`, `VerifyFile` and `ErrIntegrity` to `ub`;
+  verify with unit tests for the download request, a 404 matching `ErrNotFound`, metadata decoding and the integrity
+  check
+- [x] 3.2 Add `Appeal.File` and `AppealDocument` to `docnet`, and an integration test that downloads and checks one
+  appeal's document and saves it to `DOCNET_DOWNLOAD_DIR`; verify `make test-integration` passes and the file appears
+  in `downloads.local/`

@@ -29,10 +29,16 @@ func (e *Error) Error() string {
 }
 
 // Is reports whether e matches target. It matches ErrAccessDenied when the status is 403 or the message says
-// "Access deny".
+// "Access deny", and ErrNotFound when the status is 404.
 func (e *Error) Is(target error) bool {
-	return target == ErrAccessDenied &&
-		(e.Status == http.StatusForbidden || strings.Contains(e.Message, "Access deny"))
+	switch target {
+	case ErrAccessDenied:
+		return e.Status == http.StatusForbidden || strings.Contains(e.Message, "Access deny")
+	case ErrNotFound:
+		return e.Status == http.StatusNotFound
+	default:
+		return false
+	}
 }
 
 // maxMessage limits how much of an unrecognised body goes into an error message.

@@ -82,6 +82,19 @@ cancellation.
 - A 2xx body with `"success": false` is treated like a non-2xx one. Transport and context errors are returned wrapped
   with `%w`, unchanged.
 
+### Files
+
+- `ub.ParseFileMeta(value any)` decodes a file attribute's value. The test server returns a JSON string with `v`,
+  `store`, `fName`, `origName`, `relPath`, `ct`, `size`, `md5` and `revision`, or null when there is no file.
+- `conn.GetDocument(ctx, ub.DocumentRef{Entity, Attribute, ID})` returns the body as an `io.ReadCloser`, so large files
+  need not fit in memory. HTTP 404 gives an `*Error` matching `ub.ErrNotFound`.
+- `ub.VerifyFile(content, meta)` compares size and MD5 and returns an error matching `ub.ErrIntegrity`. It is
+  separate from the download because checking needs the whole content in memory; the caller decides.
+- `docnet.Client.AppealDocument(ctx, appealID)` downloads `doc_appldoc.document`. `ListAppeals` selects `document` too,
+  so each `Appeal` carries `File *ub.FileMeta` without an extra request.
+- Alternative: downloading inside `ListAppeals`. Rejected: one listing would trigger a download per appeal behind the
+  caller's back, with no good way to report a single missing file.
+
 ### DocNet appeals
 
 `docnet.New(conn)` returns a `*Client`. `ListAppeals(ctx, limit int) ([]Appeal, error)` fails for `limit < 1`, then
@@ -100,8 +113,13 @@ number or date becomes the zero value. A missing column or a value of the wrong 
 - **Integration test** `pkg/integrations/docnet/integration_test.go`, tagged `//go:build integrations || docnet`:
 	- reads `DOCNET_BASE_URL`, `DOCNET_USER` and `DOCNET_INSECURE` itself and skips when the first two are missing;
 	- builds its own `http.Client`, with `InsecureSkipVerify` only when `DOCNET_INSECURE` is `1` or `true`;
+	- with `DOCNET_DEBUG_HTTP` set to `1` or `true`, wraps that client's transport to log each request and response
+	  through `t.Logf`, with the `Authorization` header blanked out and non-text bodies left out;
 	- lists 5 appeals and checks there are 5, each with a non-zero ID, ordered by modification time;
-	- logs only the count and IDs.
+	- logs only the count and IDs;
+	- downloads the newest listed appeal's document under 20 MB, checks it with `VerifyFile`, logs its ID, size and
+	  content type but never its original name, and saves it as `<ID><extension>` when `DOCNET_DOWNLOAD_DIR` is set to
+	  an absolute path. `make test-integration` sets it to the git-ignored `downloads.local/`.
 	- Run: `set -a; . ./.env.local; set +a; go test -tags docnet ./pkg/integrations/docnet/`.
 
 ## Risks / Trade-offs
@@ -111,7 +129,8 @@ number or date becomes the zero value. A missing column or a value of the wrong 
 - [An unknown attribute gives a bare HTTP 500 with no reason] → `*Error` carries the status, and `ToUBQL` lets the
   caller see exactly what was sent.
 - [Brief `Access deny` refusals] → Reported as `ErrAccessDenied`, no retries; the caller decides.
-- [Real personal data on the test server] → `ListAppeals` requests no personal or text fields, and the test logs only
-  counts and IDs.
+- [Real personal data on the test server] → `ListAppeals` requests no personal or text fields, and the tests log only
+  counts, IDs, sizes and content types. File names and scans hold personal data: names are never logged, and saved
+  scans go only to a git-ignored folder.
 - [`Row` as `map[string]any` pushes type conversion to every caller] → Acceptable for one helper; decoding into
   structs can come with the next one.

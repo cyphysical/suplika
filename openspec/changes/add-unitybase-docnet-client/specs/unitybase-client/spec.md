@@ -88,3 +88,46 @@ status and whatever message the server sent, distinct from access denied.
 
 - **WHEN** the server answers a select with HTTP 500 and an empty body, as it does for an unknown attribute
 - **THEN** the returned error carries status 500, and is not identified as access denied
+
+### Requirement: File metadata
+
+The client SHALL decode a file attribute's value, a JSON string, into its original name, content type, size, MD5,
+revision and storage fields. A null or empty value SHALL mean the record has no file.
+
+#### Scenario: Metadata present
+
+- **WHEN** a select returns `{"origName": "scan.pdf", "ct": "application/pdf", "size": 48213, "md5": "…"}` as a file
+  attribute's value
+- **THEN** decoding it gives that name, content type, size and MD5
+
+#### Scenario: No file
+
+- **WHEN** a file attribute's value is null or an empty string
+- **THEN** decoding it gives no metadata and no error
+
+### Requirement: Downloading a file
+
+A caller SHALL be able to download the content of a record's file attribute, given the entity, attribute and record
+ID, through `GET /getDocument` with UBIP authentication. A missing file (HTTP 404) SHALL produce an error callers can
+identify as not found.
+
+#### Scenario: File downloaded
+
+- **WHEN** a caller downloads attribute `document` of record 42 in `doc_appldoc`
+- **THEN** the client requests `/getDocument` with `entity=doc_appldoc`, `attribute=document` and `ID=42`, and returns
+  the response body as the content
+
+#### Scenario: File missing
+
+- **WHEN** the server answers the download with HTTP 404
+- **THEN** the returned error is identified as not found, and not as access denied
+
+### Requirement: Checking a file's integrity
+
+The client SHALL offer a check of content against a file's metadata that fails, identifiably, when the size or the MD5
+differ. The check SHALL run only when the caller asks for it.
+
+#### Scenario: Content differs
+
+- **WHEN** a caller checks content of the recorded size but with one byte changed
+- **THEN** the check fails with an integrity error
