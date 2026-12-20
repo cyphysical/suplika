@@ -23,6 +23,12 @@
   tables unwrapped.
 - **Names.** Write Megapolis.DocNet or DocNet, never Doc.Net.
 
+## Code
+
+- **Explicit over implicit.** Library packages take everything they need as parameters: configuration, HTTP clients,
+  limits. They don't read environment variables or files, and have no hidden defaults or side effects. Reading
+  configuration is the job of the program or test that uses the library.
+
 ## Confidentiality and local configuration
 
 - **The client may be named.** The organization's name is fine in docs and code.

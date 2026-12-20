@@ -1,0 +1,20 @@
+# Tasks
+
+## 1. UnityBase client (`pkg/integrations/unitybase`)
+
+- [ ] 1.1 Add `Config`, `Conn` and `New`, failing on a missing base URL, user or HTTP client; verify `go vet ./...`
+  passes
+- [ ] 1.2 Add `Repository` with `Attrs`, `Where`, `OrderBy`, `OrderByDesc`, `Limit`, `Start`, the `Condition`
+  constants and `ToUBQL`; verify with a unit test comparing `ToUBQL` output for a query using every method against
+  the expected JSON, and a unit test that branching from a shared base leaves the base and the other branch unchanged
+- [ ] 1.3 Add `Select`, `Row`, `ErrAccessDenied` and `*Error`, sending the UBIP header to `POST /ubql`; verify with a
+  unit test that HTTP 403 with `Access deny` matches `ErrAccessDenied`, and a bare HTTP 500 gives `*Error` with status
+  500 that does not
+
+## 2. DocNet appeals (`pkg/integrations/docnet`)
+
+- [ ] 2.1 Add `Client`, `New`, `Appeal` and `ListAppeals` over `doc_appldoc`, selecting only ID, registration number
+  and date, workflow state and modification time; verify `go vet ./...` and `go test ./...` pass
+- [ ] 2.2 Add the integration test tagged `integrations || docnet`, which reads the `DOCNET_*` settings itself and
+  lists 5 appeals; verify it passes with `set -a; . ./.env.local; set +a; go test -tags docnet
+  ./pkg/integrations/docnet/` and logs only the count and IDs
