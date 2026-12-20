@@ -28,8 +28,10 @@
 - **Explicit over implicit.** Library packages take everything they need as parameters: configuration, HTTP clients,
   limits. They don't read environment variables or files, and have no hidden defaults or side effects. Reading
   configuration is the job of the program or test that uses the library.
-- **Lint.** Code must pass `make lint` ([golangci-lint](https://golangci-lint.run/docs/), configured in
-  `.golangci.yml`). The golangci-lint binary must be built with a Go version at least the one in `go.mod`.
+- **Lint.** After changing Go code, run `make lint` ([golangci-lint](https://golangci-lint.run/docs/), configured in
+  `.golangci.yml`) and fix every issue it reports before calling the work done. Formatting and whitespace issues can be
+  fixed with `golangci-lint run --fix ./...`. Don't silence an issue with `//nolint` or a config exclusion without
+  saying why.
 
 ## Confidentiality and local configuration
 
