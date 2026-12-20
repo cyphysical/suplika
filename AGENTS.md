@@ -23,6 +23,16 @@
   tables unwrapped.
 - **Names.** Write Megapolis.DocNet or DocNet, never Doc.Net.
 
+## Code
+
+- **Explicit over implicit.** Library packages take everything they need as parameters: configuration, HTTP clients,
+  limits. They don't read environment variables or files, and have no hidden defaults or side effects. Reading
+  configuration is the job of the program or test that uses the library.
+- **Lint.** After changing Go code, run `make lint` ([golangci-lint](https://golangci-lint.run/docs/), configured in
+  `.golangci.yml`) and fix every issue it reports before calling the work done. Formatting and whitespace issues can be
+  fixed with `golangci-lint run --fix ./...`. Don't silence an issue with `//nolint` or a config exclusion without
+  saying why.
+
 ## Confidentiality and local configuration
 
 - **The client may be named.** The organization's name is fine in docs and code.
