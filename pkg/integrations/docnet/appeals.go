@@ -32,18 +32,46 @@ const appealEntity = "doc_appldoc"
 // appealDocumentAttr is the file attribute holding an appeal's main document.
 const appealDocumentAttr = "document"
 
-// ListAppeals returns up to limit appeals the account can see, most recently modified first.
+// appealAttrs are the attributes every appeal listing selects: no personal or text fields.
+var appealAttrs = []string{"ID", "regNumber", "regDate", "mi_wfState", "mi_modifyDate", appealDocumentAttr}
+
+// AppealOrder is the order ListAppeals returns appeals in.
+type AppealOrder int
+
+const (
+	// NewestFirst orders by modification time, then ID, descending.
+	NewestFirst AppealOrder = iota + 1
+	// OldestFirst orders by modification time, then ID, ascending: the order to walk appeals from a saved position.
+	OldestFirst
+)
+
+// AppealQuery selects which appeals ListAppeals returns. Limit and Order are required; the filters are ANDed, and a
+// zero filter field selects all appeals.
+//
+// To walk all appeals from a saved position (time T, ID N) even when many share a modification time, list
+// ModifiedAt T with AfterID N until a page comes back short, then ModifiedAfter T. DocNet keeps modification times to
+// the second.
+type AppealQuery struct {
+	// Limit is the most appeals to return, at least 1.
+	Limit int
+	Order AppealOrder
+	// ModifiedAt selects appeals modified at exactly this time.
+	ModifiedAt time.Time
+	// ModifiedAfter selects appeals modified after this time. It cannot be combined with ModifiedAt.
+	ModifiedAfter time.Time
+	// AfterID selects appeals with an ID above this one.
+	AfterID int64
+}
+
+// ListAppeals returns the appeals the account can see that match q, in q.Order.
 // A request the account has no rights for returns an error matching ErrAccessDenied.
-func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
-	if limit < 1 {
-		return nil, fmt.Errorf("docnet: ListAppeals: limit must be at least 1, got %d", limit)
+func (c *Client) ListAppeals(ctx context.Context, q AppealQuery) ([]Appeal, error) {
+	repo, err := q.repository(c.conn.Repository(appealEntity))
+	if err != nil {
+		return nil, fmt.Errorf("docnet: ListAppeals: %w", err)
 	}
 
-	rows, err := c.conn.Repository(appealEntity).
-		Attrs("ID", "regNumber", "regDate", "mi_wfState", "mi_modifyDate", appealDocumentAttr).
-		OrderByDesc("mi_modifyDate").
-		Limit(limit).
-		Select(ctx)
+	rows, err := repo.Attrs(appealAttrs...).Select(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +87,40 @@ func (c *Client) ListAppeals(ctx context.Context, limit int) ([]Appeal, error) {
 	}
 
 	return appeals, nil
+}
+
+// repository adds q's conditions, order and limit to r, or returns an error naming the invalid field.
+func (q AppealQuery) repository(r ub.Repository) (ub.Repository, error) {
+	if q.Limit < 1 {
+		return r, fmt.Errorf("query: Limit must be at least 1, got %d", q.Limit)
+	}
+
+	if !q.ModifiedAt.IsZero() && !q.ModifiedAfter.IsZero() {
+		return r, errors.New("query: ModifiedAt and ModifiedAfter cannot both be set")
+	}
+
+	if !q.ModifiedAt.IsZero() {
+		r = r.Where("mi_modifyDate", ub.Equal, q.ModifiedAt.UTC())
+	}
+
+	if !q.ModifiedAfter.IsZero() {
+		r = r.Where("mi_modifyDate", ub.More, q.ModifiedAfter.UTC())
+	}
+
+	if q.AfterID != 0 {
+		r = r.Where("ID", ub.More, q.AfterID)
+	}
+
+	switch q.Order {
+	case NewestFirst:
+		r = r.OrderByDesc("mi_modifyDate").OrderByDesc("ID")
+	case OldestFirst:
+		r = r.OrderBy("mi_modifyDate").OrderBy("ID")
+	default:
+		return r, fmt.Errorf("query: Order must be NewestFirst or OldestFirst, got %d", q.Order)
+	}
+
+	return r.Limit(q.Limit), nil
 }
 
 // AppealDocument downloads the main document of the appeal with the given ID. The caller must close the returned

@@ -100,7 +100,7 @@ func (d dumpTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestListAppeals(t *testing.T) {
 	client := connect(t)
 
-	appeals, err := client.ListAppeals(t.Context(), 5)
+	appeals, err := client.ListAppeals(t.Context(), docnet.AppealQuery{Limit: 5, Order: docnet.NewestFirst})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +128,80 @@ func TestListAppeals(t *testing.T) {
 	t.Logf("listed %d appeals: %v", len(appeals), ids)
 }
 
+func TestAppealsFromPosition(t *testing.T) {
+	client := connect(t)
+
+	// Three appeals a little back in time, so later modifications while the test runs do not change the result.
+	newest, err := client.ListAppeals(t.Context(), docnet.AppealQuery{Limit: 50, Order: docnet.NewestFirst})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(newest) < 50 {
+		t.Fatalf("got %d appeals, want 50", len(newest))
+	}
+
+	from := newest[len(newest)-1].ModifiedAt.Add(-time.Second)
+
+	after, err := client.ListAppeals(t.Context(), docnet.AppealQuery{
+		Limit: 3, Order: docnet.OldestFirst, ModifiedAfter: from,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(after) != 3 {
+		t.Fatalf("ModifiedAfter: got %d appeals, want 3", len(after))
+	}
+
+	for i, a := range after {
+		if !a.ModifiedAt.After(from) {
+			t.Errorf("appeal %d modified at %s, not after %s", a.ID, a.ModifiedAt, from)
+		}
+
+		if i > 0 {
+			prev := after[i-1]
+			if a.ModifiedAt.Before(prev.ModifiedAt) || a.ModifiedAt.Equal(prev.ModifiedAt) && a.ID <= prev.ID {
+				t.Errorf("appeal %d comes after %d; want modification time, then ID, ascending", a.ID, prev.ID)
+			}
+		}
+	}
+
+	first := after[0]
+
+	at, err := client.ListAppeals(t.Context(), docnet.AppealQuery{
+		Limit: 5, Order: docnet.OldestFirst, ModifiedAt: first.ModifiedAt,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(at) == 0 || at[0].ID != first.ID {
+		t.Fatalf("ModifiedAt %s: want appeal %d first, got %d appeals", first.ModifiedAt, first.ID, len(at))
+	}
+
+	past, err := client.ListAppeals(t.Context(), docnet.AppealQuery{
+		Limit: 5, Order: docnet.OldestFirst, ModifiedAt: first.ModifiedAt, AfterID: first.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, a := range past {
+		if a.ID <= first.ID || !a.ModifiedAt.Equal(first.ModifiedAt) {
+			t.Errorf("ModifiedAt %s after ID %d returned appeal %d modified at %s", first.ModifiedAt, first.ID, a.ID,
+				a.ModifiedAt)
+		}
+	}
+
+	t.Logf("after %s: %d, %d, %d; %d more at the first one's time", from.Format(time.RFC3339), after[0].ID, after[1].ID,
+		after[2].ID, len(past))
+}
+
 func TestAppealDocument(t *testing.T) {
 	client := connect(t)
 
-	appeals, err := client.ListAppeals(t.Context(), 20)
+	appeals, err := client.ListAppeals(t.Context(), docnet.AppealQuery{Limit: 20, Order: docnet.NewestFirst})
 	if err != nil {
 		t.Fatal(err)
 	}

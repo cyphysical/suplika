@@ -52,7 +52,7 @@ SHALL be harmless.
 ### Requirement: Capped runs
 
 A sync step SHALL handle at most the number of appeals or files its caller gives, and a later run SHALL continue from
-where the capped one stopped.
+where the capped one stopped. Appeals re-read in the overlap SHALL NOT count toward the cap.
 
 #### Scenario: Two capped runs
 

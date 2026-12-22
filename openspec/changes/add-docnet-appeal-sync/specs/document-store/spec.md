@@ -83,12 +83,12 @@ SHALL be updated while the run progresses.
 - **WHEN** the run's record is read
 - **THEN** it shows the run as running, with 300 appeals saved and no finish time
 
-### Requirement: Schema created explicitly
+### Requirement: Schema migrated explicitly
 
-The store SHALL create its tables only when its caller asks for it, and doing so on a database that already has them
-SHALL change nothing.
+The store SHALL change its schema only when its caller asks for it, by applying versioned migrations the database does
+not have yet. Applying them to an up-to-date database SHALL change nothing.
 
 #### Scenario: Second setup
 
-- **WHEN** the schema is created on a database that already holds synced appeals
+- **WHEN** the migrations are applied to an up-to-date database that holds synced appeals
 - **THEN** the call succeeds and the appeals remain

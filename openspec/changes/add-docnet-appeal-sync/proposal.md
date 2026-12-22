@@ -20,10 +20,11 @@ first as a backfill and then incrementally. Tracked in issue #2.
 	- **Files:** downloads the scans the store does not yet have, checks each against its size and MD5, and stores it.
 	  A missing or corrupt file is recorded on its appeal and does not stop the run.
 	- Both steps take an explicit cap on how many records or files one run handles, so the prototype can stay small.
-- Extend `docnet` with the two keyset queries the syncer needs: appeals modified at exactly a given time after a given
-  ID, and appeals modified after a given time.
+- Extend `docnet`'s appeal listing with the filters the syncer needs: modified at exactly a given time, modified after
+  a given time, and with an ID above a given one, oldest first. **BREAKING** for `docnet` callers: `ListAppeals` takes
+  a query instead of a limit.
 - Add a command, `cmd/suplika-sync`, that reads the settings from the environment (DocNet as before, plus
-  `SUPLIKA_DATABASE_URL`), creates the schema if needed, and runs one sync.
+  `SUPLIKA_DATABASE_URL`), applies the database migrations, and runs one sync.
 - Tests: a unit test for the syncer's walk over appeals sharing a modification time, and an integration test that syncs
   a few appeals and their scans from the test server into a local database.
 - Out of scope: providers' replies and other incoming documents, attachments, resolutions and links; appeals deleted in
@@ -46,7 +47,8 @@ database rather than only their metadata.
 
 ## Impact
 
-- **New code:** `pkg/store`, `pkg/syncer`, `cmd/suplika-sync` and their tests; two methods in `pkg/integrations/docnet`.
+- **New code:** `pkg/store`, `pkg/syncer`, `cmd/suplika-sync` and their tests; a query for `ListAppeals` in
+  `pkg/integrations/docnet`.
 - **First external dependency:** a PostgreSQL driver (`github.com/jackc/pgx/v5`).
 - **Local setup:** a PostgreSQL database for development, its URL in `.env.local` as `SUPLIKA_DATABASE_URL`.
 - **Personal data:** the database holds copies of citizens' scans. During development it stays on the developer's

@@ -21,7 +21,7 @@
 **Non-Goals:**
 
 - A schedule or daemon. The command runs once; something else repeats it.
-- Migrations beyond creating the first schema.
+- Migrations that move data. The first migration only creates tables.
 - Concurrency inside one run. Downloads are sequential.
 
 ## Decisions
@@ -29,15 +29,26 @@
 ### Packages
 
 - `pkg/store`: PostgreSQL access through `pgx/v5` and its `pgxpool.Pool`, passed in by the caller. `store.New(pool)`,
-  `CreateSchema(ctx)`, and methods for appeals, files, failures and the position. It knows nothing about DocNet's API,
+  `Migrate(ctx)`, and methods for appeals, files, failures and the position. It knows nothing about DocNet's API,
   only about the records it stores.
 - `pkg/syncer`: `Syncer{Source, Store}` with `SyncAppeals(ctx, Options)` and `SyncFiles(ctx, Options)`. `Source` is a
-  small interface the DocNet client satisfies (the two keyset listings and `AppealDocument`), so the walk can be unit
+  small interface the DocNet client satisfies (`ListAppeals` and `AppealDocument`), so the walk can be unit
   tested with a fake. `Options` holds the page size, the caps on appeals and files, and the overlap; all are required,
   with no defaults. A cap of 0 means no limit, which a caller has to write out.
 - `cmd/suplika-sync`: reads `DOCNET_*` and `SUPLIKA_DATABASE_URL`, takes `-appeals N` and `-files N` caps and
-  `-overlap`, creates the schema, then runs the metadata step and the file step and prints counts.
+  `-overlap`, applies the migrations, then runs the metadata step and the file step and prints counts.
 - Alternative: syncer inside `docnet`. Rejected: issue #2 keeps storage and scheduling out of the client.
+
+### Listing with a query
+
+`docnet.ListAppeals(ctx, AppealQuery{Limit, Order, ModifiedAt, ModifiedAfter, AfterID})` replaces the newest-first
+listing and the two keyset listings with one method. `Limit` and `Order` (`NewestFirst`, `OldestFirst`, by modification
+time then ID) are required; a zero filter field selects all appeals; `ModifiedAt` and `ModifiedAfter` together are an
+error.
+
+- Alternative: functional options. Rejected: these are filters with no defaults, and a struct shows them all in one
+  place and lets `ListAppeals` check them together.
+- Alternative: one method per walk step. Rejected: three near-identical methods.
 
 ### Walking appeals without OR
 
@@ -59,7 +70,11 @@ is saved and the position advanced in one database transaction, so a crash repea
 
 At the start of a run the position becomes `(T - overlap, 0)`. Appeals in that window are re-read and upserted; that is
 cheap and catches rows DocNet committed late with an earlier `mi_modifyDate`. The overlap is a required option, so the
-command decides it (5 minutes for the prototype).
+command decides it (5 minutes for the prototype). An overlap of 0 resumes exactly at the saved position.
+
+Appeals at or before the saved position are re-reads and do not count toward the appeals cap. Otherwise a run whose
+overlap holds more appeals than its cap, as after a batch update in DocNet, would re-read the same ones every time and
+never move forward; a unit test covers it.
 
 ### Schema
 
@@ -79,7 +94,12 @@ sync_runs(id bigserial primary key, trigger text not null, options jsonb not nul
 
 - A pending appeal: `file_md5` set, no `files` row with that MD5, no `file_failures` row for `(id, file_md5)`.
 - No foreign key from `appeals.file_md5` to `files`: metadata arrives before content.
-- `CREATE TABLE IF NOT EXISTS` in one embedded SQL file. A migration tool waits until the schema has to change.
+- Versioned with [golang-migrate](https://github.com/golang-migrate/migrate): numbered up and down files in
+  `pkg/store/migrations`, embedded in the binary. `store.Migrate` applies them through the store's own pool, so a test
+  can migrate a temporary PostgreSQL schema by setting the pool's `search_path`. `make migrate-up`, `migrate-down` and
+  `migrate-create NAME=…` run golang-migrate's CLI on the same files against `SUPLIKA_DATABASE_URL`.
+- Alternative: `CREATE TABLE IF NOT EXISTS` in one file. Rejected: the schema will change as OCR and replies arrive,
+  and changes need an order and a way back.
 - `sync_positions` is keyed by name (`appeals`) so incoming documents can get their own position later.
 
 ### Files
@@ -111,9 +131,11 @@ sync_runs(id bigserial primary key, trigger text not null, options jsonb not nul
 
 ## Risks / Trade-offs
 
-- [`mi_modifyDate` precision] If DocNet stores milliseconds but returns or compares at another precision, the equality
-  query in step 1 could miss rows → a task checks that an appeal's own `mi_modifyDate` finds it with `equal` before
-  the walk is built on it.
+- [`mi_modifyDate` precision] If DocNet stored milliseconds but returned or compared at another precision, the
+  equality query in step 1 could miss rows. Checked on 2026-12-22, read-only: DocNet returns whole seconds in UTC
+  (`2026-12-22T08:06:32Z`), and `equal` with that value, as a string or a `time.Time`, finds the appeal for each of
+  the 5 newest appeals. Among the 5,000 newest appeals no two share a modification time, so step 1 is rarely needed,
+  but batch updates can still produce shared times.
 - [Deleted or hidden appeals stay in the store] Appeals deleted in DocNet, or no longer visible to the account, are
   never removed → out of scope; noted for #2's follow-up.
 - [A second copy of citizens' scans] → the database is local to the developer's machine during development; where it
