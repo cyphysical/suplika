@@ -1,0 +1,29 @@
+# Development database for Suplika. Start it with `make db-start`, which passes .env.local to Compose:
+#
+#   SUPLIKA_DB_USER=suplika
+#   SUPLIKA_DB_PASSWORD=<a random password>
+#   SUPLIKA_DATABASE_URL=postgres://${SUPLIKA_DB_USER}:${SUPLIKA_DB_PASSWORD}@localhost:5433/suplika
+#
+# The port is published on 127.0.0.1 only: the database holds copies of citizens' scans.
+name: suplika
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: suplika
+      POSTGRES_USER: ${SUPLIKA_DB_USER:?set SUPLIKA_DB_USER in .env.local}
+      POSTGRES_PASSWORD: ${SUPLIKA_DB_PASSWORD:?set SUPLIKA_DB_PASSWORD in .env.local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data in a versioned folder under /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d suplika"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  pgdata:

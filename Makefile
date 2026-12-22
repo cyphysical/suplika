@@ -3,25 +3,18 @@
 # Where integration tests keep downloaded documents. *.local is git-ignored; the scans hold personal data.
 DOWNLOAD_DIR := $(CURDIR)/downloads.local
 
-# A development PostgreSQL in a git-ignored folder of the project, so it holds the synced scans next to the code and
-# needs no system service. Put SUPLIKA_DATABASE_URL=postgres://localhost:$(DB_PORT)/suplika in .env.local.
-PG_BIN := /opt/homebrew/opt/postgresql@18/bin
-DB_DIR := $(CURDIR)/pgdata.local
-DB_PORT := 5433
+# The development PostgreSQL, run by Docker Compose (compose.yaml) on 127.0.0.1:5433, with its user and password from
+# .env.local. Its data lives in the Compose volume suplika_pgdata; db-stop keeps it.
+COMPOSE := docker compose --env-file .env.local
 
 lint:
 	golangci-lint run ./...
 
-# Creates the cluster and the suplika database on first use, then starts the server in the background.
 db-start:
-	test -d $(DB_DIR) || $(PG_BIN)/initdb -D $(DB_DIR) --auth=trust --username=$(USER) --encoding=UTF8 >/dev/null
-	$(PG_BIN)/pg_ctl -D $(DB_DIR) -o "-p $(DB_PORT) -k $(DB_DIR) -c listen_addresses=localhost" -l $(DB_DIR)/server.log \
-		-w start
-	$(PG_BIN)/psql -h localhost -p $(DB_PORT) -d postgres -tAc "select 1 from pg_database where datname = 'suplika'" \
-		| grep -q 1 || $(PG_BIN)/createdb -h localhost -p $(DB_PORT) suplika
+	$(COMPOSE) up -d --wait
 
 db-stop:
-	$(PG_BIN)/pg_ctl -D $(DB_DIR) -w stop
+	$(COMPOSE) down
 
 # golang-migrate's CLI, built with its pgx v5 driver at the version go.mod uses for the library, so nothing needs
 # installing. The driver wants the URL scheme pgx5://, so SUPLIKA_DATABASE_URL's postgres:// is swapped for it.
