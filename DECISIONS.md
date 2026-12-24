@@ -62,7 +62,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **One DocNet button on a table of appeals:** with nothing selected it imports new appeals; with rows selected it
   refreshes them from DocNet.
 - **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the
-  right.
+  right, with a handle between them to share the width, remembered across visits.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».

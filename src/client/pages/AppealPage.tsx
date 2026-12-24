@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshButton } from '@/components/RefreshButton'
+import { SplitView } from '@/components/SplitView'
 import { ResolutionTree } from '@/resolutions'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -102,13 +103,15 @@ export function AppealPage() {
     <div className="space-y-4">
       {back}
       {/*
-        The document on the left and the appeal's card on the right, as in Megapolis.DocNet; narrow, the card comes
-        first. The document is the scan, its text, or both side by side to compare them line by line, as the toggle
-        above it says; side by side only where there is room for both, else one under the other.
+        The document on the left and the appeal's card on the right, as in Megapolis.DocNet, with a handle to share
+        the width; narrow, the card comes first. The document is the scan, its text, or both side by side to compare
+        them line by line, as the toggle above it says; side by side only where there is room for both, else one under
+        the other.
       */}
-      <div className="@container">
-        <div className="grid gap-6 @4xl:grid-cols-[1fr_20rem]">
-          <div className="space-y-6 @4xl:order-2">
+      <SplitView
+        id="suplika.appeal.split"
+        side={
+          <div className="space-y-6">
             <Card className="h-fit">
               <CardHeader>
                 <CardTitle>
@@ -185,7 +188,9 @@ export function AppealPage() {
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
             </section>
           </div>
-          <div className="@container min-w-0 space-y-3 @4xl:order-1">
+        }
+        main={
+          <div className="@container min-w-0 space-y-3">
             {hasDocument && (
               <div className="flex">
                 <ToggleGroup
@@ -223,8 +228,8 @@ export function AppealPage() {
               )}
             </div>
           </div>
-        </div>
-      </div>
+        }
+      />
     </div>
   )
 }

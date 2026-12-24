@@ -11,6 +11,7 @@ import { errorText } from '@/errors'
 import { formatDateTime } from '@/format'
 import { Appeal } from '../../shared/Appeal'
 import { Executor } from '../../shared/Executor'
+import { ResolutionExecutor } from '../../shared/Resolution'
 import { ImportDialog } from './ImportDialog'
 
 /** One executor: who they are, their stored appeals, and fetching their appeals from DocNet. */
@@ -27,9 +28,19 @@ export function ExecutorPage() {
 
   useEffect(() => {
     let current = true
+    // The appeals they execute, and every appeal a resolution names them in, whatever their role.
+    const named = remult
+      .repo(ResolutionExecutor)
+      .find({ where: { executorId: id } })
+      .then((xs) => [...new Set(xs.map((x) => x.appealId))])
     Promise.all([
       remult.repo(Executor).findId(id),
-      remult.repo(Appeal).find({ where: { executorId: id }, orderBy: { modifiedAt: 'desc', id: 'desc' } }),
+      named.then((ids) =>
+        remult.repo(Appeal).find({
+          where: { $or: [{ executorId: id }, { id: { $in: ids } }] },
+          orderBy: { modifiedAt: 'desc', id: 'desc' },
+        }),
+      ),
     ])
       .then(([e, a]) => {
         if (!current) return
@@ -114,7 +125,7 @@ export function ExecutorPage() {
         getRowId={(a) => a.id}
         rowLabel={appealLabel}
         onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
-        empty="У Супліці звернень цього виконавця немає. Отримайте їх з DocNet."
+        empty="У Супліці немає звернень, які виконує цей виконавець або де його названо в резолюції. Отримайте їх з DocNet."
         deletion={appealDeletion}
         onDeleted={() => setReloads((n) => n + 1)}
         actions={(selected) => (

@@ -293,7 +293,8 @@ export class DocnetClient {
 
   /**
    * Fills in the executor of appeals that have no fact executor (respExecutorEOSID) yet from their resolution: the
-   * executor responsible for an item (doc_executor.respForExecItem), the one who performed it or else the one planned.
+   * executor responsible for an item (doc_executor.respForExecItem), else the first «Головний» (some signed resolutions
+   * mark nobody responsible), the one who performed it or else the one planned; never from a draft.
    * DocNet sets the fact executor only later; until then the resolution names the person the appeal is assigned to.
    * On 2026-12-24, among the latest 1,000 appeals, this named a person for 190 of 203 that named only a position, and
    * agreed with the fact executor in 780 of 786 that had one.
@@ -329,18 +330,26 @@ export class DocnetClient {
       )
     }
 
-    const responsible = new Map<number, { id: number; caption: string | undefined }>()
+    // The executor answering for the item; where nobody is marked so, the first «Головний». Drafts (NEW) do not count.
+    const responsible = new Map<number, { id: number; caption: string | undefined; rank: number }>()
     for (const x of executors) {
-      if (value(x, 'respForExecItem') !== true && value(x, 'respForExecItem') !== 1) continue
+      if (value(x, 'mi_wfState') === 'NEW') continue
+      const rank =
+        value(x, 'respForExecItem') === true || value(x, 'respForExecItem') === 1
+          ? 0
+          : value(x, 'execRole') === 'MAIN'
+            ? 1
+            : undefined
+      if (rank === undefined) continue
       const performed = idAttr(x, 'orgUnitEOSID.employeeID')
       const id = performed ?? idAttr(x, 'plannedOrgUnitEOSID.employeeID')
       const doc = docOfItem.get(idAttr(x, 'execItemID')!)
-      if (id === undefined || doc === undefined || responsible.has(doc)) continue
+      if (id === undefined || doc === undefined || (responsible.get(doc)?.rank ?? 2) <= rank) continue
       const caption =
         performed !== undefined
           ? stringAttr(x, 'orgUnitEOSID.caption')
           : (stringAttr(x, 'plannedOrgUnitCaption') ?? stringAttr(x, 'plannedOrgUnitEOSID.caption'))
-      responsible.set(doc, { id, caption })
+      responsible.set(doc, { id, caption, rank })
     }
 
     return appeals.map((a) => {

@@ -52,9 +52,11 @@ export class Executor {
   @Fields.date({ dbName: 'imported_at' })
   importedAt = new Date(0)
 
-  /** How many stored appeals the person executes. */
+  /** How many stored appeals the person executes or is named in by a resolution, in any role. */
   @Fields.integer({
-    sqlExpression: () => '(select count(*) from appeals a where a.executor_id = executors.id)',
+    sqlExpression: () =>
+      '(select count(*) from appeals a where a.executor_id = executors.id or exists ' +
+      '(select 1 from resolution_executors re where re.appeal_id = a.id and re.executor_id = executors.id))',
   })
   appealCount = 0
 }
