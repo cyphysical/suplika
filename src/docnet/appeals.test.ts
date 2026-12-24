@@ -14,6 +14,7 @@ const fields = [
   'respExecutorID.caption',
   'executionTerm',
   'personID',
+  'respExecutorEOSID.employeeID',
 ]
 
 const scan = new TextEncoder().encode('%PDF-1.4 scan')
@@ -38,6 +39,7 @@ function row(id: number, modifiedAt: string, extra: Partial<Record<string, unkno
     'respExecutorID.caption': null,
     executionTerm: null,
     personID: null,
+    'respExecutorEOSID.employeeID': null,
     ...extra,
   }
   return fields.map((f) => r[f])

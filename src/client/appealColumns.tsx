@@ -48,7 +48,14 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
   {
     id: 'executor',
     header: 'Виконавець',
-    cell: ({ row }) => row.original.executor ?? '',
+    cell: ({ row }) =>
+      row.original.executorId ? (
+        <Link to={`/executors/${row.original.executorId}`} onClick={(e) => e.stopPropagation()}>
+          {row.original.executor}
+        </Link>
+      ) : (
+        (row.original.executor ?? '')
+      ),
     meta: { className: 'max-w-56 truncate' },
   },
   {

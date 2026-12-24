@@ -33,7 +33,7 @@ export interface ListedAppeal {
 
 /** What the controller needs from the server. The server's Importer implements it. */
 export interface ImportApi {
-  list(period: Period): Promise<ListedAppeal[]>
+  list(period: Period, executorId?: string): Promise<ListedAppeal[]>
   importSelected(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }>
 }
 
@@ -42,10 +42,13 @@ export class ImportController {
   /** Set by the server before it serves requests. */
   static importer: ImportApi | undefined
 
-  /** Reads the appeals modified within period before now from DocNet, newest first, and stores nothing. */
+  /**
+   * Reads the appeals modified within period before now from DocNet, newest first, and stores nothing. With
+   * executorId, Suplika's ID of an executor, only the appeals that person executes.
+   */
   @BackendMethod({ allowed: true, transactional: false })
-  static async list(period: Period): Promise<ListedAppeal[]> {
-    return api().list(period)
+  static async list(period: Period, executorId?: string): Promise<ListedAppeal[]> {
+    return api().list(period, executorId)
   }
 
   /**

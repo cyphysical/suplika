@@ -33,6 +33,7 @@ describe.skipIf(testDatabaseUrl === '')('scan route', () => {
       executor: null,
       executionTerm: null,
       docnetCitizenId: null,
+      docnetExecutorId: null,
       regNumber: null,
       regDate: null,
       state: 'NEW',

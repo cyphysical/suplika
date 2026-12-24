@@ -19,6 +19,7 @@ function docnetAppeal(id: number, modifiedAt: Date, extra: Partial<Appeal> = {})
     executor: undefined,
     executionTerm: undefined,
     citizenId: undefined,
+    executorId: undefined,
     file: {
       origName: 'x.pdf',
       contentType: 'application/pdf',
@@ -40,6 +41,10 @@ class FakeSource implements Source {
     return []
   }
 
+  async executorsByIds(): Promise<[]> {
+    return []
+  }
+
   appeals: Appeal[] = []
   queries: AppealQuery[] = []
 
@@ -58,6 +63,12 @@ class FakeSource implements Source {
 /** The store's behaviour, in memory. */
 class FakeStore implements ImportStore {
   async saveCitizens(): Promise<void> {}
+
+  async saveExecutors(): Promise<void> {}
+
+  async executorDocnetId(): Promise<undefined> {
+    return undefined
+  }
 
   appeals = new Map<number, StoredAppeal>()
   saves = 0

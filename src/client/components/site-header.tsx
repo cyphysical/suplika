@@ -1,10 +1,17 @@
+import { BotIcon } from 'lucide-react'
 import { useLocation } from 'react-router'
 import { sectionOf } from '@/components/app-sidebar'
+import { IconButton } from '@/components/IconButton'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 
-/** The bar above every screen: the sidebar toggle and the current section. */
-export function SiteHeader() {
+/** The bar above every screen: the sidebar toggle, the current section, and the assistant's toggle on the right. */
+export function SiteHeader({
+  assistant,
+}: {
+  /** Whether the assistant is open, and how to open it; undefined on pages without it. */
+  assistant: { open: boolean; onOpen: () => void } | undefined
+}) {
   const { pathname } = useLocation()
 
   return (
@@ -13,6 +20,16 @@ export function SiteHeader() {
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mx-2 data-[orientation=vertical]:h-4" />
         <h1 className="text-base font-medium">{sectionOf(pathname)?.title ?? 'Супліка'}</h1>
+        {assistant && !assistant.open && (
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto"
+            label="Відкрити асистента: попросіть Супліку щось зробити"
+            icon={<BotIcon />}
+            onClick={assistant.onOpen}
+          />
+        )}
       </div>
     </header>
   )

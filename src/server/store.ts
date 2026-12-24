@@ -1,10 +1,11 @@
 import { Remult, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
+import { Executor } from '../shared/Executor.js'
 import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
-export const entities = [Appeal, Citizen, StoredFile]
+export const entities = [Appeal, Citizen, Executor, StoredFile]
 
 /** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
@@ -20,6 +21,18 @@ export interface AppealRecord {
   executionTerm: string | null
   /** The DocNet ID of the citizen DocNet links the appeal to. */
   docnetCitizenId: number | null
+  /** The DocNet ID of the person executing the appeal. */
+  docnetExecutorId: number | null
+}
+
+/** An executor as imports save it: DocNet's IDs and fields. */
+export interface ExecutorRecord {
+  docnetId: number
+  docnetUserId: number | null
+  fullName: string
+  shortName: string
+  /** Separated by «; ». */
+  positions: string
 }
 
 /** A stored citizen: Suplika's ID and the fields imports compare. */
@@ -79,6 +92,7 @@ export class Store {
     await this.#db.ensureSchema?.([
       remult.repo(Appeal).metadata,
       remult.repo(Citizen).metadata,
+      remult.repo(Executor).metadata,
       remult.repo(StoredFile).metadata,
     ])
   }
@@ -113,10 +127,24 @@ export class Store {
             ]),
       )
 
+      const executorIds = [
+        ...new Set(appeals.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId]))),
+      ]
+      const executors = new Map(
+        executorIds.length === 0
+          ? []
+          : (await remult.repo(Executor).find({ where: { docnetId: { $in: executorIds } } })).map((e) => [
+              e.docnetId,
+              e.id,
+            ]),
+      )
+
       await remult.repo(Appeal).upsert(
         appeals.map((a) => ({
           where: { docnetId: a.docnetId },
           set: {
+            docnetExecutorId: a.docnetExecutorId,
+            executorId: a.docnetExecutorId === null ? null : (executors.get(a.docnetExecutorId) ?? null),
             docnetCitizenId: a.docnetCitizenId,
             ...(reassigned.has(a.docnetId)
               ? {}
@@ -158,6 +186,7 @@ export class Store {
       executor: a.executor,
       executionTerm: a.executionTerm,
       docnetCitizenId: a.docnetCitizenId,
+      docnetExecutorId: a.docnetExecutorId,
       file:
         a.fileMd5 === null
           ? null
@@ -240,6 +269,28 @@ export class Store {
     }
 
     return linked
+  }
+
+  /**
+   * Saves executors, matching stored ones by DocNet ID: an executor already stored keeps its ID and gets the new
+   * fields.
+   */
+  async saveExecutors(executors: ExecutorRecord[]): Promise<void> {
+    if (executors.length === 0) {
+      return
+    }
+
+    const importedAt = new Date()
+    await this.#db.transaction(async (tx) => {
+      await new Remult(tx)
+        .repo(Executor)
+        .upsert(executors.map((e) => ({ where: { docnetId: e.docnetId }, set: { ...e, importedAt } })))
+    })
+  }
+
+  /** Returns Suplika's executor with this ID's DocNet ID, or undefined when there is none. */
+  async executorDocnetId(executorId: string): Promise<number | undefined> {
+    return (await new Remult(this.#db).repo(Executor).findId(executorId))?.docnetId
   }
 
   /** Returns the stored citizens with the given DocNet IDs. */

@@ -1,4 +1,9 @@
-import type { Citizen as DocnetCitizen, Appeal as DocnetAppeal, AppealQuery } from '../docnet/index.js'
+import type {
+  Citizen as DocnetCitizen,
+  Appeal as DocnetAppeal,
+  AppealQuery,
+  Executor as DocnetExecutor,
+} from '../docnet/index.js'
 import {
   periods,
   type ImportApi,
@@ -6,12 +11,13 @@ import {
   type ListedAppeal,
   type Period,
 } from '../shared/ImportController.js'
-import type { AppealRecord, CitizenRecord, StoredAppeal } from './store.js'
+import type { AppealRecord, CitizenRecord, ExecutorRecord, StoredAppeal } from './store.js'
 
 /** What listing reads from DocNet. The DocNet client satisfies it; tests use a fake. */
 export interface Source {
   listAppeals(q: AppealQuery, signal?: AbortSignal): Promise<DocnetAppeal[]>
   citizensByIds(ids: number[], signal?: AbortSignal): Promise<DocnetCitizen[]>
+  executorsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetExecutor[]>
 }
 
 /** What the import reads from and writes to the store. The Store satisfies it; tests use a fake. */
@@ -19,6 +25,8 @@ export interface ImportStore {
   appealsByDocnetIds(ids: number[]): Promise<StoredAppeal[]>
   saveAppeals(appeals: AppealRecord[]): Promise<void>
   saveCitizens(citizens: CitizenRecord[]): Promise<void>
+  saveExecutors(executors: ExecutorRecord[]): Promise<void>
+  executorDocnetId(executorId: string): Promise<number | undefined>
 }
 
 /** The message an import fails with when it selects an appeal the latest listing does not hold. */
@@ -38,6 +46,7 @@ export async function walkAppeals(
   since: Date,
   pageSize: number,
   signal?: AbortSignal,
+  executorId?: number,
 ): Promise<DocnetAppeal[]> {
   if (!Number.isInteger(pageSize) || pageSize < 1) {
     throw new Error(`import: pageSize must be at least 1, got ${pageSize}`)
@@ -54,7 +63,7 @@ export async function walkAppeals(
   for (;;) {
     signal?.throwIfAborted()
     const atTime = await src.listAppeals(
-      { limit: pageSize, order: 'oldestFirst', modifiedAt: pos.modifiedAt, afterId: pos.id },
+      { limit: pageSize, order: 'oldestFirst', modifiedAt: pos.modifiedAt, afterId: pos.id, executorId },
       signal,
     )
     take(atTime)
@@ -64,7 +73,7 @@ export async function walkAppeals(
 
     signal?.throwIfAborted()
     const later = await src.listAppeals(
-      { limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt },
+      { limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt, executorId },
       signal,
     )
     take(later)
@@ -86,10 +95,22 @@ export function appealRecord(a: DocnetAppeal): AppealRecord {
     executor: a.executor ?? null,
     executionTerm: a.executionTerm ?? null,
     docnetCitizenId: a.citizenId ?? null,
+    docnetExecutorId: a.executorId ?? null,
     file:
       a.file === undefined
         ? null
         : { contentType: a.file.contentType, size: a.file.size, md5: a.file.md5, revision: a.file.revision },
+  }
+}
+
+/** The executor as the store keeps it. */
+export function executorRecord(e: DocnetExecutor): ExecutorRecord {
+  return {
+    docnetId: e.id,
+    docnetUserId: e.userId ?? null,
+    fullName: e.fullName,
+    shortName: e.shortName,
+    positions: e.positions.join('; '),
   }
 }
 
@@ -133,6 +154,7 @@ export function importStatus(a: AppealRecord, stored: StoredAppeal | undefined):
     a.executor === stored.executor &&
     a.executionTerm === stored.executionTerm &&
     a.docnetCitizenId === stored.docnetCitizenId &&
+    a.docnetExecutorId === stored.docnetExecutorId &&
     (a.file?.md5 ?? null) === stored.file?.md5 &&
     (a.file?.size ?? null) === (stored.file?.size ?? null) &&
     (a.file?.contentType ?? null) === (stored.file?.contentType ?? null) &&
@@ -168,15 +190,24 @@ export class Importer implements ImportApi {
     this.#o = o
   }
 
-  async list(period: Period): Promise<ListedAppeal[]> {
+  async list(period: Period, executorId?: string): Promise<ListedAppeal[]> {
     if (!Object.hasOwn(periods, period)) {
       throw new Error(`Невідомий період: ${String(period)}`)
     }
 
+    // Suplika's executor, to DocNet's person.
+    let docnetExecutorId: number | undefined
+    if (executorId !== undefined && executorId !== null) {
+      docnetExecutorId = await this.#store.executorDocnetId(executorId)
+      if (docnetExecutorId === undefined) throw new Error('Виконавця не знайдено')
+    }
+
     const since = new Date(this.#o.now().getTime() - periods[period] * day)
-    const appeals = await walkAppeals(this.#src, since, this.#o.pageSize)
+    const appeals = await walkAppeals(this.#src, since, this.#o.pageSize, undefined, docnetExecutorId)
     this.#listing = appeals.map(appealRecord).reverse()
-    this.#o.log(`import: listed ${this.#listing.length} appeals modified in ${period}`)
+    this.#o.log(
+      `import: listed ${this.#listing.length} appeals modified in ${period}${executorId ? ' for one executor' : ''}`,
+    )
 
     return this.#listed()
   }
@@ -200,6 +231,12 @@ export class Importer implements ImportApi {
     for (let i = 0; i < citizenIds.length; i += 500) {
       const citizens = await this.#src.citizensByIds(citizenIds.slice(i, i + 500))
       await this.#store.saveCitizens(citizens.map(citizenRecord))
+    }
+    // And the executors, refreshed too.
+    const executorIds = [...new Set(records.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId])))]
+    for (let i = 0; i < executorIds.length; i += 500) {
+      const executors = await this.#src.executorsByIds(executorIds.slice(i, i + 500))
+      await this.#store.saveExecutors(executors.map(executorRecord))
     }
     await this.#store.saveAppeals(records)
     this.#o.log(`import: imported ${selected.length} appeals`)

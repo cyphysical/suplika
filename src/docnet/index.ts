@@ -14,6 +14,7 @@ export {
   type CitizenAddress,
   type AppealQuery,
   type DocnetConfig,
+  type Executor,
 } from './appeals.js'
 export {
   AccessDeniedError,

@@ -19,6 +19,11 @@ export interface Appeal {
    * (respExecutorID), as DocNet captions them.
    */
   executor: string | undefined
+  /**
+   * The DocNet ID of the person executing the appeal (the org_employee behind respExecutorEOSID), or undefined when
+   * only a position, or nobody, is assigned.
+   */
+  executorId: number | undefined
   /** The execution deadline (executionTerm) as a day in Kyiv, YYYY-MM-DD, or undefined when there is none. */
   executionTerm: string | undefined
   /** The DocNet ID of the citizen the appeal comes from (personID, a cdn_person), or undefined when there is none. */
@@ -68,6 +73,18 @@ export interface CitizenAddress {
   emails: string[]
 }
 
+/** A person on the organization's staff who executes appeals (DocNet entity org_employee). */
+export interface Executor {
+  id: number
+  fullName: string
+  /** The last name with initials. */
+  shortName: string
+  /** The DocNet user (uba_user) the person signs in as, for mapping Suplika's users later; undefined when none. */
+  userId: number | undefined
+  /** The positions the person holds, each with its unit, such as «Головний спеціаліст, Відділ …». */
+  positions: string[]
+}
+
 /** DocNet's register of citizens. */
 export const citizenEntity = 'cdn_person'
 
@@ -93,6 +110,7 @@ export const appealAttrs = [
   'respExecutorID.caption',
   'executionTerm',
   'personID',
+  'respExecutorEOSID.employeeID',
 ] as const
 
 /**
@@ -114,6 +132,8 @@ export interface AppealQuery {
   modifiedAfter?: Date
   /** Selects appeals with an ID above this one. */
   afterId?: number
+  /** Selects the appeals executed by this person (DocNet's org_employee ID), in any of their positions. */
+  executorId?: number
 }
 
 /** Everything a client needs. All fields are required. */
@@ -186,6 +206,47 @@ export class DocnetClient {
       .select(signal)
 
     return this.#withAddresses(rows, signal)
+  }
+
+  /** Returns the staff members with the given IDs that DocNet has, with their positions, in no particular order. */
+  async executorsByIds(ids: number[], signal?: AbortSignal): Promise<Executor[]> {
+    if (ids.length === 0) {
+      return []
+    }
+
+    const [people, assignments] = await Promise.all([
+      this.#conn
+        .repository('org_employee')
+        .attrs('ID', 'fullFIO', 'shortFIO', 'userID')
+        .where('ID', 'in', ids)
+        .select(signal),
+      this.#conn
+        .repository('org_employeeonstaff')
+        .attrs('employeeID', 'staffUnitID.name', 'staffUnitID.parentID.caption')
+        .where('employeeID', 'in', ids)
+        .orderBy('ID')
+        .select(signal),
+    ])
+
+    const positionsOf = new Map<number, string[]>()
+    for (const a of assignments) {
+      const id = idAttr(a, 'employeeID')!
+      const position = [stringAttr(a, 'staffUnitID.name'), stringAttr(a, 'staffUnitID.parentID.caption')]
+        .filter(Boolean)
+        .join(', ')
+      if (position) positionsOf.set(id, [...new Set([...(positionsOf.get(id) ?? []), position])])
+    }
+
+    return people.map((p) => {
+      const id = idAttr(p, 'ID')!
+      return {
+        id,
+        fullName: stringAttr(p, 'fullFIO') ?? '',
+        shortName: stringAttr(p, 'shortFIO') ?? '',
+        userId: idAttr(p, 'userID'),
+        positions: positionsOf.get(id) ?? [],
+      }
+    })
   }
 
   /** Reads the addresses and contacts of the citizens in rows, in two requests, and returns the citizens. */
@@ -278,6 +339,10 @@ function queryRepository(q: AppealQuery, r: Repository): Repository {
     r = r.where('ID', 'more', q.afterId)
   }
 
+  if (q.executorId !== undefined) {
+    r = r.where('respExecutorEOSID.employeeID', 'equal', q.executorId)
+  }
+
   switch (q.order) {
     case 'newestFirst':
       r = r.orderByDesc('mi_modifyDate').orderByDesc('ID')
@@ -324,6 +389,7 @@ function appealFromRow(row: Row): Appeal {
     file,
     appealType: stringAttr(row, 'applTypeID.name'),
     executor: stringAttr(row, 'respExecutorEOSID.caption') ?? stringAttr(row, 'respExecutorID.caption'),
+    executorId: idAttr(row, 'respExecutorEOSID.employeeID'),
     executionTerm: dayAttr(row, 'executionTerm'),
     citizenId: idAttr(row, 'personID'),
   }

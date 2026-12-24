@@ -1,6 +1,7 @@
 import { DownloadIcon, ListChecksIcon, Loader2Icon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { remult } from 'remult'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
@@ -17,6 +18,7 @@ import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionStat
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
+import { Executor } from '../../shared/Executor'
 import { ImportController, type ImportStatus, type ListedAppeal, type Period } from '../../shared/ImportController'
 
 const periodNames: Record<Period, string> = {
@@ -94,12 +96,18 @@ export function ImportDialog({
   open,
   onOpenChange,
   onImported,
+  executorId: initialExecutor,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onImported: () => void
+  /** Suplika's ID of an executor, to list only their appeals at first. */
+  executorId?: string
 }) {
   const [period, setPeriod] = useState<Period>('30d')
+  // undefined: all executors.
+  const [executorId, setExecutorId] = useState(initialExecutor)
+  const [executors, setExecutors] = useState<Executor[]>([])
   const [appeals, setAppeals] = useState<ListedAppeal[]>()
   // The selected appeals, by DocNet ID.
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
@@ -107,11 +115,11 @@ export function ImportDialog({
   const [busy, setBusy] = useState<'listing' | 'importing'>()
   const [error, setError] = useState<string>()
 
-  const list = async (p: Period) => {
+  const list = async (p: Period, executor: string | undefined) => {
     setBusy('listing')
     setError(undefined)
     try {
-      setAppeals(await ImportController.list(p))
+      setAppeals(await ImportController.list(p, executor))
       setRowSelection({})
     } catch (err) {
       setError(`Не вдалося отримати звернення з DocNet: ${errorText(err)}`)
@@ -145,22 +153,55 @@ export function ImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex max-h-[90vh] flex-col gap-4 sm:max-w-6xl"
-        // List the chosen period, a month at first, as soon as the window opens.
-        onOpenAutoFocus={() => void list(period)}
+        // List the chosen period, a month at first, as soon as the window opens; and offer the stored executors.
+        onOpenAutoFocus={() => {
+          setExecutorId(initialExecutor)
+          void list(period, initialExecutor)
+          remult
+            .repo(Executor)
+            .find()
+            .then(setExecutors)
+            .catch((err: unknown) => setError(errorText(err)))
+        }}
       >
         <div className="flex flex-wrap items-start gap-4 pr-8">
           <DialogHeader>
             <DialogTitle>Імпорт звернень з DocNet</DialogTitle>
             <DialogDescription>
-              Отримайте звернення, змінені за обраний період, і виберіть, які імпортувати в Супліку.
+              Отримайте звернення, змінені за обраний період, — усі або одного виконавця, — і виберіть, які імпортувати
+              в Супліку.
             </DialogDescription>
           </DialogHeader>
           <div className="ml-auto flex items-center gap-3">
             <Select
+              value={executorId ?? 'all'}
+              onValueChange={(v) => {
+                const e = v === 'all' ? undefined : v
+                setExecutorId(e)
+                void list(period, e)
+              }}
+              disabled={busy !== undefined}
+            >
+              <SelectTrigger className="w-56" aria-label="Виконавець">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Усі виконавці</SelectItem>
+                {executors.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.shortName || e.fullName}
+                  </SelectItem>
+                ))}
+                {executorId && !executors.some((e) => e.id === executorId) && (
+                  <SelectItem value={executorId}>Обраний виконавець</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+            <Select
               value={period}
               onValueChange={(v) => {
                 setPeriod(v as Period)
-                void list(v as Period)
+                void list(v as Period, executorId)
               }}
               disabled={busy !== undefined}
             >
@@ -179,10 +220,10 @@ export function ImportDialog({
               label={
                 busy === 'listing'
                   ? 'Отримуємо звернення з DocNet…'
-                  : 'Отримати з DocNet звернення, змінені за обраний період. Нічого не зберігається'
+                  : 'Отримати з DocNet звернення обраного виконавця, змінені за обраний період. Нічого не зберігається'
               }
               icon={busy === 'listing' ? <Loader2Icon className="animate-spin" /> : <SearchIcon />}
-              onClick={() => void list(period)}
+              onClick={() => void list(period, executorId)}
               disabled={busy !== undefined}
             />
           </div>

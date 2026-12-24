@@ -121,7 +121,13 @@ export function AppealPage() {
                 <Badge variant="secondary">{stateName(appeal.state)}</Badge>
               </Field>
               <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
-              <Field label="Виконавець">{appeal.executor ?? 'Не призначено'}</Field>
+              <Field label="Виконавець">
+                {appeal.executorId ? (
+                  <Link to={`/executors/${appeal.executorId}`}>{appeal.executor}</Link>
+                ) : (
+                  (appeal.executor ?? 'Не призначено')
+                )}
+              </Field>
               <Field label="Термін виконання">
                 {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
               </Field>

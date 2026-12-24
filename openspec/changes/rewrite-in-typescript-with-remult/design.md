@@ -175,6 +175,27 @@ protected perimeter.
 - Later: the AI suggests the citizen for a new appeal from the scan, as candidates for a person to confirm, given the
   duplicates.
 
+### Executors
+
+An executor is a person on the staff (`org_employee`), not a position: appeals name the person through the assignment
+(`respExecutorEOSID.employeeID`), so a person's appeals stay together across positions. On 2026-12-24, of the latest
+5,000 appeals, 4,737 named a person (20 people in 39 assignments), 248 only a position and 15 nobody. `Executor`
+(`executors`) keeps Suplika's UUID, the DocNet person and user IDs on the server only (the user ID is for mapping
+Suplika's users later), the full and short name, and the positions with their units. Executors are imported with the
+appeals they execute; `Appeal.executorId` links them, and `Appeal.executor` keeps DocNet's caption, which also names a
+position without a person. The appeals import window can list one executor's appeals (DocNet filters by
+`respExecutorEOSID.employeeID`; `notIsNull` on that reference fails with HTTP 500). Roles will later decide who sees
+executors and their appeals.
+
+### Assistant
+
+A chat panel on the right of every page (shadcn's Message Scroller, Message, Bubble and Input Group, driven by the AI
+SDK's `useChat`), through which the user asks Suplika to do things. Pages listed in `withoutAssistant` (`App.tsx`) hide
+it; none do yet, settings are meant to. The conversation lasts while the tab is open. The assistant's actions are to
+come from a local MCP server, in JavaScript, that forwards them to Suplika's server; `src/client/assistant/tools.ts`
+names the planned ones. No model is connected yet: `previewTransport` answers in its place, showing which tool a request
+would call without calling it.
+
 ### Settings
 
 The server's entry point reads its settings, and nothing else does:

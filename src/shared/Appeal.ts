@@ -58,6 +58,23 @@ export class Appeal {
   @Fields.string({ dbName: 'execution_term', allowNull: true })
   executionTerm: string | null = null
 
+  /** The DocNet ID of the person executing the appeal; null when only a position, or nobody, is assigned. */
+  @Fields.number({
+    dbName: 'docnet_executor_id',
+    allowNull: true,
+    includeInApi: false,
+    // Null passes through as null; Remult's converter type has no room for it.
+    valueConverter: {
+      fieldTypeInDb: 'bigint',
+      fromDb: (v: string | number | null) => (v === null ? v : Number(v)) as number,
+    },
+  })
+  docnetExecutorId: number | null = null
+
+  /** Suplika's ID of the executor, imported with the appeal; null when only a position, or nobody, is assigned. */
+  @Fields.string({ dbName: 'executor_id', allowNull: true })
+  executorId: string | null = null
+
   /** The DocNet ID of the citizen DocNet links the appeal to; null when there is none. Stays on the server. */
   @Fields.number({
     dbName: 'docnet_citizen_id',

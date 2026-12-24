@@ -1,0 +1,303 @@
+import { Chat, useChat } from '@ai-sdk/react'
+import type { UIMessage } from 'ai'
+import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
+import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { IconButton } from '@/components/IconButton'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
+import { Message, MessageContent } from '@/components/ui/message'
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from '@/components/ui/message-scroller'
+import { previewTransport } from './previewTransport'
+import { plannedTools, type ToolName } from './tools'
+
+/** Requests to start from, shown in an empty chat. */
+const suggestions = [
+  'Покажи звернення, імпортовані за останній тиждень',
+  'Які звернення з DocNet ще не імпортовано за місяць?',
+  'Знайди всі звернення громадянина за прізвищем',
+  'Признач зверненню іншого громадянина',
+]
+
+/** The one conversation, kept while the tab is open: closing the panel or changing pages does not end it. */
+const chat = new Chat<UIMessage>({ transport: previewTransport })
+
+/**
+ * The assistant: a chat in a panel on the right, through which the user asks Suplika to do things. Its actions are to
+ * come from a local MCP server that forwards them to Suplika's server; until a model is connected, previewTransport
+ * answers instead.
+ */
+export function AssistantPanel({ onClose }: { onClose: () => void }) {
+  const { messages, sendMessage, status, stop, setMessages } = useChat({ chat })
+  const [input, setInput] = useState('')
+  const busy = status === 'submitted' || status === 'streaming'
+
+  const send = (text: string) => {
+    const t = text.trim()
+    if (!t || busy) return
+    void sendMessage({ text: t })
+    setInput('')
+  }
+
+  const [width, setWidth] = usePanelWidth()
+
+  return (
+    <aside
+      className="sticky top-2 m-2 ml-0 flex h-[calc(100svh-1rem)] shrink-0 flex-col self-start rounded-xl bg-background shadow-sm"
+      style={{ width }}
+      aria-label="Асистент"
+    >
+      <ResizeHandle width={width} onResize={setWidth} />
+      <div className="flex h-(--header-height) shrink-0 items-center gap-2 border-b px-4">
+        <BotIcon className="size-4 text-muted-foreground" />
+        <h2 className="text-base font-medium">Асистент</h2>
+        <div className="ml-auto flex items-center gap-1">
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            label="Нова розмова"
+            icon={<SquarePenIcon />}
+            disabled={messages.length === 0 || busy}
+            onClick={() => setMessages([])}
+          />
+          <IconButton variant="ghost" size="icon-sm" label="Сховати асистента" icon={<XIcon />} onClick={onClose} />
+        </div>
+      </div>
+
+      <p className="mx-3 mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+        Попередній перегляд: модель ще не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.
+      </p>
+
+      <MessageScrollerProvider>
+        <MessageScroller className="flex-1">
+          <MessageScrollerViewport>
+            <MessageScrollerContent className="p-4">
+              {messages.length === 0 ? (
+                <Empty onPick={send} />
+              ) : (
+                messages.map((m) => (
+                  <MessageScrollerItem key={m.id} scrollAnchor={m.role === 'user'}>
+                    <ChatMessage message={m} />
+                  </MessageScrollerItem>
+                ))
+              )}
+              {status === 'submitted' && <p className="text-sm text-muted-foreground">Думаю…</p>}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </MessageScrollerProvider>
+
+      <form
+        className="p-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          send(input)
+        }}
+      >
+        <InputGroup>
+          <InputGroupTextarea
+            placeholder="Попросіть Супліку щось зробити…"
+            aria-label="Повідомлення асистентові"
+            className="max-h-40 min-h-16"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends; Shift+Enter starts a new line.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                send(input)
+              }
+            }}
+          />
+          <InputGroupAddon align="block-end">
+            <span className="text-xs text-muted-foreground">Enter — надіслати, Shift+Enter — новий рядок</span>
+            {busy ? (
+              <InputGroupButton
+                type="button"
+                variant="default"
+                size="icon-sm"
+                className="ml-auto rounded-full"
+                aria-label="Зупинити"
+                onClick={() => void stop()}
+              >
+                <SquareIcon />
+              </InputGroupButton>
+            ) : (
+              <InputGroupButton
+                type="submit"
+                variant="default"
+                size="icon-sm"
+                className="ml-auto rounded-full"
+                aria-label="Надіслати"
+                disabled={!input.trim()}
+              >
+                <ArrowUpIcon />
+              </InputGroupButton>
+            )}
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+    </aside>
+  )
+}
+
+function Empty({ onPick }: { onPick: (text: string) => void }) {
+  return (
+    <div className="flex flex-col gap-4 py-6">
+      <div className="space-y-1 text-center">
+        <BotIcon className="mx-auto size-8 text-muted-foreground" />
+        <p className="font-medium">Чим допомогти?</p>
+        <p className="text-sm text-muted-foreground">Попросіть знайти, імпортувати чи змінити звернення й громадян.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        {suggestions.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+            onClick={() => onPick(s)}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ChatMessage({ message }: { message: UIMessage }) {
+  if (message.role === 'user') {
+    return (
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end">
+            <BubbleContent className="whitespace-pre-wrap">
+              {message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')}
+            </BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+    )
+  }
+
+  return (
+    <Message>
+      <MessageContent>
+        {message.parts.map((p, i) => {
+          if (p.type === 'dynamic-tool') return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} />
+          if (p.type === 'text') return <Text key={i} text={p.text} />
+          return null
+        })}
+      </MessageContent>
+    </Message>
+  )
+}
+
+/** A call of one of Suplika's tools, with its arguments. */
+function ToolCall({ name, input, state }: { name: string; input: unknown; state: string }) {
+  const description = Object.hasOwn(plannedTools, name) ? plannedTools[name as ToolName] : undefined
+  return (
+    <details className="rounded-lg border text-xs">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
+        <WrenchIcon className="size-3.5 text-muted-foreground" />
+        <span className="font-mono">{name}</span>
+        <span className="ml-auto text-muted-foreground">
+          {state === 'output-available' ? 'не виконано' : state === 'output-error' ? 'помилка' : 'виклик…'}
+        </span>
+      </summary>
+      <div className="space-y-2 border-t px-3 py-2">
+        {description && <p className="text-muted-foreground">{description}</p>}
+        <pre className="overflow-x-auto rounded bg-muted p-2">{JSON.stringify(input, null, 2)}</pre>
+      </div>
+    </details>
+  )
+}
+
+/** The assistant's text, with **bold** marked; a Markdown renderer can come with the model. */
+function Text({ text }: { text: string }) {
+  return (
+    <p className="leading-relaxed whitespace-pre-wrap">
+      {text
+        .split(/(\*\*[^*]+\*\*)/)
+        .map((s, i) => (s.startsWith('**') && s.endsWith('**') ? <strong key={i}>{s.slice(2, -2)}</strong> : s))}
+    </p>
+  )
+}
+
+/** The panel's width in pixels: the default, and the narrowest. The widest is a share of the window. */
+const defaultWidth = 384
+const minWidth = 320
+const maxShare = 0.6
+
+function clampWidth(w: number): number {
+  return Math.round(Math.min(Math.max(w, minWidth), Math.max(minWidth, window.innerWidth * maxShare)))
+}
+
+/** The panel's width, kept across visits. */
+function usePanelWidth(): [number, (w: number) => void] {
+  const [width, setWidthState] = useState(() =>
+    clampWidth(Number(localStorage.getItem('suplika.assistant.width')) || defaultWidth),
+  )
+  const setWidth = (w: number) => {
+    const c = clampWidth(w)
+    localStorage.setItem('suplika.assistant.width', String(c))
+    setWidthState(c)
+  }
+  return [width, setWidth]
+}
+
+/**
+ * The panel's left edge, to drag for a different width. Double-click restores the default; with focus, the arrow keys
+ * change it in steps.
+ */
+function ResizeHandle({ width, onResize }: { width: number; onResize: (w: number) => void }) {
+  const [drag, setDrag] = useState<{ x: number; width: number }>()
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag({ x: e.clientX, width })
+  }
+  // The panel is on the right: dragging left widens it.
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag) onResize(drag.width + drag.x - e.clientX)
+  }
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 64 : 16
+    if (e.key === 'ArrowLeft') onResize(width + step)
+    else if (e.key === 'ArrowRight') onResize(width - step)
+    else return
+    e.preventDefault()
+  }
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Ширина асистента: перетягніть або змініть стрілками; подвійне клацання повертає типову"
+      aria-valuenow={width}
+      aria-valuemin={minWidth}
+      tabIndex={0}
+      title="Перетягніть, щоб змінити ширину; подвійне клацання повертає типову"
+      className={
+        'absolute inset-y-0 -left-2 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 ' +
+        'after:left-1/2 after:w-px after:-translate-x-1/2 after:transition-colors hover:after:w-0.5 hover:after:bg-primary/50 ' +
+        'focus-visible:after:w-0.5 focus-visible:after:bg-ring ' +
+        (drag ? 'after:w-0.5 after:bg-primary' : '')
+      }
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={() => setDrag(undefined)}
+      onPointerCancel={() => setDrag(undefined)}
+      onDoubleClick={() => onResize(defaultWidth)}
+      onKeyDown={onKeyDown}
+    />
+  )
+}

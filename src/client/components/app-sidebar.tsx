@@ -1,21 +1,25 @@
-import { FileTextIcon, UsersIcon } from 'lucide-react'
+import { FileTextIcon, ScrollTextIcon, UserCogIcon, UsersIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarRail,
 } from '@/components/ui/sidebar'
 
-/** Suplika's sections, in the order the sidebar lists them. */
+/** Suplika's sections, in the order the sidebar lists them, with the paths that belong to each. */
 export const sections = [
   { title: 'Звернення', url: '/', icon: <FileTextIcon />, paths: ['/', '/appeals'] },
   { title: 'Громадяни', url: '/citizens', icon: <UsersIcon />, paths: ['/citizens'] },
+  { title: 'Виконавці', url: '/executors', icon: <UserCogIcon />, paths: ['/executors'] },
 ]
 
 /** The section a path belongs to, if any. */
@@ -23,14 +27,19 @@ export function sectionOf(pathname: string) {
   return sections.find((s) => s.paths.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p))))
 }
 
+/** The navigation on the left. Collapsed, it keeps the sections' icons, with their names as tooltips. */
 export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
+  const { pathname } = useLocation()
+  const current = sectionOf(pathname)
+
   return (
-    <Sidebar collapsible="offcanvas" {...props}>
+    <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
+            <SidebarMenuButton asChild tooltip="Супліка">
               <Link to="/">
+                <ScrollTextIcon />
                 <span className="text-base font-semibold">Супліка</span>
               </Link>
             </SidebarMenuButton>
@@ -43,22 +52,22 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
             <SidebarMenu>
               {sections.map((s) => (
                 <SidebarMenuItem key={s.url}>
-                  <NavLink to={s.url} end={s.url === '/'}>
-                    {({ isActive }) => (
-                      <SidebarMenuButton asChild tooltip={s.title} isActive={isActive}>
-                        <span>
-                          {s.icon}
-                          <span>{s.title}</span>
-                        </span>
-                      </SidebarMenuButton>
-                    )}
-                  </NavLink>
+                  <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>
+                    <Link to={s.url}>
+                      {s.icon}
+                      <span>{s.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <ThemeToggle />
+      </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   )
 }
