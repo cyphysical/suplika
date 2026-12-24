@@ -221,7 +221,7 @@ SDK's `useChat`), through which the user asks Suplika to do things. Pages listed
 it; none do yet, settings are meant to. The conversation lasts while the tab is open. The assistant's actions are to
 come from a local MCP server, in JavaScript, that forwards them to Suplika's server; `src/client/assistant/tools.ts`
 names the planned ones. The model is Google Gemini through the AI SDK (`@ai-sdk/google`): the server streams its
-replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemini-3.5-flash-lite`, which answers in seconds where `gemini-3.5-flash` took 12–18 s on the free tier and ran out of its daily quota),
+replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemini-3.5-flash`; `gemini-3.5-flash-lite` answers in about a second where it takes 12–18 s),
 and `make dev` and `make serve` read the key from 1Password when the variable holds an `op://` reference. The model reads Suplika's database through read-only tools that run on the server
 (`src/server/assistantTools.ts`): search and open appeals, citizens and executors, and appeal totals by state, type and
 executor; at most 50 rows per call. It cannot change data: imports, assigning a citizen and deleting stay in the

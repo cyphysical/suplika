@@ -6,7 +6,10 @@ import { stateName } from '@/states'
 import { EntityLink } from '@/components/EntityLink'
 import type { Appeal } from '../shared/Appeal'
 
-/** The columns of a table of stored appeals; add selectionColumn in front for checkboxes. */
+/** An appeal's name in a table, for screen readers. */
+export const appealLabel = (a: Appeal) => a.regNumber ?? 'незареєстроване звернення'
+
+/** The columns of a table of stored appeals. */
 export const appealColumns: DataTableColumn<Appeal>[] = [
   {
     id: 'regNumber',
@@ -63,11 +66,6 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
   },
   { id: 'modifiedAt', header: 'Змінено в DocNet', cell: ({ row }) => formatDateTime(row.original.modifiedAt) },
 ]
-
-/** The appeals columns a user may show or hide, with their names, in order. */
-export const appealColumnChoices = appealColumns.flatMap((c) =>
-  c.enableHiding === false || c.id === undefined ? [] : [{ id: c.id, title: String(c.header) }],
-)
 
 const storageKey = 'suplika.appealColumns'
 

@@ -2,8 +2,9 @@ import { ArrowLeftIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
-import { appealColumns, useAppealColumnVisibility } from '@/appealColumns'
-import { DataTable } from '@/components/DataTable'
+import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
+import { EntityTable } from '@/components/EntityTable'
+import { appealDeletion } from '@/deletions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
 import { formatDateTime, formatDay } from '@/format'
@@ -12,12 +13,14 @@ import { Citizen, genders } from '../../shared/Citizen'
 
 /** One citizen: who they are, and every stored appeal assigned to them. */
 export function CitizenPage() {
-  // The columns chosen on the appeals list.
-  const [columnVisibility] = useAppealColumnVisibility()
+  // The columns chosen on every table of appeals.
+  const [columnVisibility, setColumnVisibility] = useAppealColumnVisibility()
   const { id = '' } = useParams()
   const [citizen, setCitizen] = useState<Citizen | null>()
   const [appeals, setAppeals] = useState<Appeal[]>()
   const [error, setError] = useState<string>()
+  // Incremented to load the appeals again after a deletion.
+  const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export function CitizenPage() {
     return () => {
       current = false
     }
-  }, [id])
+  }, [id, reloads])
 
   const back = (
     <Link to="/citizens" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -118,17 +121,19 @@ export function CitizenPage() {
         </CardContent>
       </Card>
 
-      <h2 className="font-semibold">Звернення громадянина</h2>
-      {appeals !== undefined && (
-        <DataTable
-          columns={appealColumns}
-          columnVisibility={columnVisibility}
-          data={appeals}
-          getRowId={(a) => a.id}
-          onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
-          empty="У Супліці звернень цього громадянина немає."
-        />
-      )}
+      <EntityTable
+        title={<h2 className="font-semibold">Звернення громадянина</h2>}
+        columns={appealColumns}
+        columnVisibility={columnVisibility}
+        onColumnVisibilityChange={setColumnVisibility}
+        data={appeals}
+        getRowId={(a) => a.id}
+        rowLabel={appealLabel}
+        onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
+        empty="У Супліці звернень цього громадянина немає."
+        deletion={appealDeletion}
+        onDeleted={() => setReloads((n) => n + 1)}
+      />
     </div>
   )
 }

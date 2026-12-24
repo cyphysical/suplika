@@ -1,16 +1,23 @@
 import { DownloadIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
-import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { type DataTableColumn } from '@/components/DataTable'
+import { EntityTable } from '@/components/EntityTable'
+import { executorDeletion } from '@/deletions'
 import { IconButton } from '@/components/IconButton'
-import { Input } from '@/components/ui/input'
+import { Pager } from '@/components/Pager'
 import { errorText } from '@/errors'
 import { EntityLink } from '@/components/EntityLink'
 import { Executor } from '../../shared/Executor'
 import { ExecutorImportDialog } from './ExecutorImportDialog'
 
+/** Executors per page. */
+const pageSize = 50
+
 const repo = remult.repo(Executor)
+
+const executorLabel = (e: Executor) => e.fullName || e.shortName || 'виконавець без імені'
 
 const columns: DataTableColumn<Executor>[] = [
   {
@@ -37,9 +44,10 @@ const columns: DataTableColumn<Executor>[] = [
  */
 export function ExecutorsPage() {
   const [params, setParams] = useSearchParams()
+  const page = Math.max(1, Number(params.get('page')) || 1)
   const query = params.get('q') ?? ''
-  const [search, setSearch] = useState(query)
   const [executors, setExecutors] = useState<Executor[]>()
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
   const [importing, setImporting] = useState(false)
   const [reloads, setReloads] = useState(0)
@@ -47,65 +55,54 @@ export function ExecutorsPage() {
 
   useEffect(() => {
     let current = true
-    repo
-      .find({
-        where: query ? { $or: [{ fullName: { $contains: query } }, { positions: { $contains: query } }] } : {},
-      })
-      .then((e) => {
+    const where = query ? { $or: [{ fullName: { $contains: query } }, { positions: { $contains: query } }] } : {}
+    Promise.all([repo.find({ where, page, limit: pageSize, orderBy: { fullName: 'asc' } }), repo.count(where)])
+      .then(([items, count]) => {
         if (!current) return
-        setExecutors(e)
+        setExecutors(items)
+        setTotal(count)
         setError(undefined)
       })
       .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
     }
-  }, [query, reloads])
+  }, [page, query, reloads])
 
-  // Search as the user types, a moment after they stop.
-  useEffect(() => {
-    if (search === query) return
-    const timer = setTimeout(() => setParams(search ? { q: search } : {}), 300)
-    return () => clearTimeout(timer)
-  }, [search, query, setParams])
+  const onSearch = useCallback((q: string) => setParams(q ? { q } : {}), [setParams])
+  const reload = () => setReloads((n) => n + 1)
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="ml-auto flex items-center gap-2">
-          <Input
-            className="w-72"
-            placeholder="ПІБ або посада"
-            aria-label="Пошук за ПІБ або посадою"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+    <>
+      <EntityTable
+        columns={columns}
+        data={executors}
+        getRowId={(e) => e.id}
+        rowLabel={executorLabel}
+        onRowClick={(e) => void navigate(`/executors/${e.id}`)}
+        empty={query ? 'Нікого не знайдено.' : 'Виконавців ще немає. Імпортуйте їх з DocNet або разом зі зверненнями.'}
+        deletion={executorDeletion}
+        onDeleted={reload}
+        error={error}
+        search={{ value: query, onChange: onSearch, placeholder: 'ПІБ або посада', label: 'Пошук за ПІБ або посадою' }}
+        actions={
           <IconButton
             label="Імпорт з DocNet: показати працівників на посадах і вибрати, кого імпортувати"
             icon={<DownloadIcon />}
             onClick={() => setImporting(true)}
           />
-        </div>
-      </div>
-
-      {error && <p className="text-destructive">Не вдалося завантажити виконавців: {error}</p>}
-
-      <ExecutorImportDialog open={importing} onOpenChange={setImporting} onImported={() => setReloads((n) => n + 1)} />
-
-      {executors !== undefined && (
-        <>
-          <DataTable
-            columns={columns}
-            data={executors}
-            getRowId={(e) => e.id}
-            onRowClick={(e) => void navigate(`/executors/${e.id}`)}
-            empty={
-              query ? 'Нікого не знайдено.' : 'Виконавців ще немає. Імпортуйте їх з DocNet або разом зі зверненнями.'
-            }
+        }
+        footer={
+          <Pager
+            total={total}
+            page={page}
+            pageSize={pageSize}
+            noun="Виконавців"
+            onPage={(p) => setParams({ ...(query ? { q: query } : {}), ...(p === 1 ? {} : { page: String(p) }) })}
           />
-          <p className="text-sm text-muted-foreground">Виконавців: {executors.length}</p>
-        </>
-      )}
-    </div>
+        }
+      />
+      <ExecutorImportDialog open={importing} onOpenChange={setImporting} onImported={reload} />
+    </>
   )
 }

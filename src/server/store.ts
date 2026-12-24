@@ -272,6 +272,25 @@ export class Store {
   }
 
   /**
+   * Deletes the executors with these Suplika IDs and returns how many it deleted. Their appeals keep the executor's
+   * name and DocNet ID, so importing the executor again links them back.
+   */
+  async deleteExecutors(ids: string[]): Promise<number> {
+    if (ids.length === 0) {
+      return 0
+    }
+
+    let deleted = 0
+    await this.#db.transaction(async (tx) => {
+      const remult = new Remult(tx)
+      await remult.repo(Appeal).updateMany({ where: { executorId: { $in: ids } }, set: { executorId: null } })
+      deleted = await remult.repo(Executor).deleteMany({ where: { id: { $in: ids } } })
+    })
+
+    return deleted
+  }
+
+  /**
    * Saves citizens, matching stored ones by DocNet ID: a citizen already stored keeps its ID and gets the new fields.
    * Saves a thousand at a time, each batch in one transaction.
    */

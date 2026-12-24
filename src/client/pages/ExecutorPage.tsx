@@ -2,8 +2,9 @@ import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
-import { appealColumns, useAppealColumnVisibility } from '@/appealColumns'
-import { DataTable } from '@/components/DataTable'
+import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
+import { EntityTable } from '@/components/EntityTable'
+import { appealDeletion } from '@/deletions'
 import { IconButton } from '@/components/IconButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
@@ -14,8 +15,8 @@ import { ImportDialog } from './ImportDialog'
 
 /** One executor: who they are, their stored appeals, and fetching their appeals from DocNet. */
 export function ExecutorPage() {
-  // The columns chosen on the appeals list.
-  const [columnVisibility] = useAppealColumnVisibility()
+  // The columns chosen on every table of appeals.
+  const [columnVisibility, setColumnVisibility] = useAppealColumnVisibility()
   const { id = '' } = useParams()
   const [executor, setExecutor] = useState<Executor | null>()
   const [appeals, setAppeals] = useState<Appeal[]>()
@@ -104,25 +105,26 @@ export function ExecutorPage() {
         </CardContent>
       </Card>
 
-      <div className="flex items-center gap-3">
-        <h2 className="font-semibold">Звернення виконавця</h2>
-        <IconButton
-          className="ml-auto"
-          label="Отримати звернення виконавця з DocNet і вибрати, які імпортувати"
-          icon={<DownloadIcon />}
-          onClick={() => setImporting(true)}
-        />
-      </div>
-      {appeals !== undefined && (
-        <DataTable
-          columns={appealColumns}
-          columnVisibility={columnVisibility}
-          data={appeals}
-          getRowId={(a) => a.id}
-          onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
-          empty="У Супліці звернень цього виконавця немає. Отримайте їх з DocNet."
-        />
-      )}
+      <EntityTable
+        title={<h2 className="font-semibold">Звернення виконавця</h2>}
+        columns={appealColumns}
+        columnVisibility={columnVisibility}
+        onColumnVisibilityChange={setColumnVisibility}
+        data={appeals}
+        getRowId={(a) => a.id}
+        rowLabel={appealLabel}
+        onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
+        empty="У Супліці звернень цього виконавця немає. Отримайте їх з DocNet."
+        deletion={appealDeletion}
+        onDeleted={() => setReloads((n) => n + 1)}
+        actions={
+          <IconButton
+            label="Отримати звернення виконавця з DocNet і вибрати, які імпортувати"
+            icon={<DownloadIcon />}
+            onClick={() => setImporting(true)}
+          />
+        }
+      />
 
       <ImportDialog
         open={importing}

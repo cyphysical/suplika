@@ -19,10 +19,33 @@ export interface ExecutorsApi {
   importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; executors: ListedExecutor[] }>
 }
 
-/** Lists DocNet's staff and imports the selected people as executors. The methods run on the server. */
+/** What the controller needs from the store. The server's Store implements it. */
+export interface ExecutorsStore {
+  deleteExecutors(ids: string[]): Promise<number>
+}
+
+/**
+ * Lists DocNet's staff, imports the selected people as executors, and deletes stored ones. The methods run on the
+ * server.
+ */
 export class ExecutorsController {
   /** Set by the server before it serves requests. */
   static importer: ExecutorsApi | undefined
+  /** Set by the server before it serves requests. */
+  static store: ExecutorsStore | undefined
+
+  /**
+   * Deletes the executors with the given Suplika IDs from Suplika, and returns how many it deleted. Their appeals keep
+   * the executor's name but lose the link until the executors are imported again. DocNet keeps them.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'executors' })
+  static async deleteExecutors(ids: string[]): Promise<number> {
+    if (ExecutorsController.store === undefined) {
+      throw new Error('executors: the server has not set ExecutorsController.store')
+    }
+
+    return ExecutorsController.store.deleteExecutors(ids)
+  }
 
   /** Reads everyone who holds a position in DocNet, by name, and stores nothing. */
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'executors' })

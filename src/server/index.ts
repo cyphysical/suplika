@@ -58,6 +58,7 @@ async function main(): Promise<void> {
   CitizensController.importer = new CitizenImporter(client, store, { limit: 200, log })
   ExecutorsController.importer = new ExecutorImporter(client, store, { log })
   CitizensController.store = store
+  ExecutorsController.store = store
   ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   const scans = new Scans(client, store, log)
   // OCR is Gemini in development; a model inside the regulator's infrastructure can replace it through the Ocr
