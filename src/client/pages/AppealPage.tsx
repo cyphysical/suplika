@@ -357,22 +357,6 @@ function DocumentText({ appealId }: { appealId: string }) {
   const changed = draft !== result.text
   return (
     <div className="flex h-[80vh] flex-col gap-2">
-      <div className="flex min-h-7 items-center gap-1">
-        <p className="mr-auto text-xs text-muted-foreground">
-          Розпізнано моделлю {result.model} {formatDateTime(new Date(result.recognizedAt))}
-          {result.correctedAt && `, виправлено в Супліці ${formatDateTime(new Date(result.correctedAt))}`}
-        </p>
-        {result.correctedAt && !changed && (
-          <IconButton
-            variant="ghost"
-            size="icon-sm"
-            label="Повернути текст, як його розпізнала модель"
-            icon={<RotateCcwIcon />}
-            disabled={saving}
-            onClick={() => void save(null)}
-          />
-        )}
-      </div>
       <Textarea
         aria-label="Текст документа"
         className="min-h-0 flex-1 resize-none [field-sizing:fixed] bg-card"
@@ -400,9 +384,23 @@ function DocumentText({ appealId }: { appealId: string }) {
           </Button>
         </div>
       ) : (
-        <p className="py-2 text-xs text-muted-foreground">
-          Текст може містити помилки розпізнавання: звіряйте зі сканом і виправляйте тут.
-        </p>
+        <div className="flex items-center gap-2 py-1">
+          <p className="mr-auto text-xs text-muted-foreground">
+            Розпізнано моделлю {result.model} {formatDateTime(new Date(result.recognizedAt))}
+            {result.correctedAt && `, виправлено в Супліці ${formatDateTime(new Date(result.correctedAt))}`}. Текст може
+            містити помилки розпізнавання: звіряйте зі сканом і виправляйте тут.
+          </p>
+          {result.correctedAt && (
+            <IconButton
+              variant="ghost"
+              size="icon-sm"
+              label="Повернути текст, як його розпізнала модель"
+              icon={<RotateCcwIcon />}
+              disabled={saving}
+              onClick={() => void save(null)}
+            />
+          )}
+        </div>
       )}
     </div>
   )
