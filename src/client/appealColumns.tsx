@@ -1,8 +1,8 @@
-import { Link } from 'react-router'
 import type { DataTableColumn } from '@/components/DataTable'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
+import { EntityLink } from '@/components/EntityLink'
 import type { Appeal } from '../shared/Appeal'
 
 /** The columns of a table of stored appeals; add selectionColumn in front for checkboxes. */
@@ -12,13 +12,12 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     header: 'Реєстраційний номер',
     // A link as well as a clickable row, so the appeal opens from the keyboard too.
     cell: ({ row }) => (
-      <Link
+      <EntityLink
         to={`/appeals/${row.original.id}`}
-        onClick={(e) => e.stopPropagation()}
-        className={row.original.regNumber ? 'font-medium' : 'text-muted-foreground'}
+        className={row.original.regNumber ? undefined : 'font-normal text-muted-foreground'}
       >
         {row.original.regNumber ?? 'Не зареєстровано'}
-      </Link>
+      </EntityLink>
     ),
   },
   {
@@ -31,9 +30,7 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     header: 'Громадянин',
     cell: ({ row }) =>
       row.original.citizenId ? (
-        <Link to={`/citizens/${row.original.citizenId}`} onClick={(e) => e.stopPropagation()}>
-          {row.original.citizenName}
-        </Link>
+        <EntityLink to={`/citizens/${row.original.citizenId}`}>{row.original.citizenName}</EntityLink>
       ) : (
         ''
       ),
@@ -50,9 +47,7 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     header: 'Виконавець',
     cell: ({ row }) =>
       row.original.executorId ? (
-        <Link to={`/executors/${row.original.executorId}`} onClick={(e) => e.stopPropagation()}>
-          {row.original.executor}
-        </Link>
+        <EntityLink to={`/executors/${row.original.executorId}`}>{row.original.executor}</EntityLink>
       ) : (
         (row.original.executor ?? '')
       ),

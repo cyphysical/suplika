@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
+import { EntityLink } from '@/components/EntityLink'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import type { Citizen } from '../../shared/Citizen'
@@ -88,9 +89,7 @@ export function AppealPage() {
               <Field label="Громадянин">
                 <div className="flex items-center gap-2">
                   {appeal.citizenId ? (
-                    <Link to={`/citizens/${appeal.citizenId}`} className="font-medium">
-                      {appeal.citizenName}
-                    </Link>
+                    <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
                   ) : (
                     <span className="text-muted-foreground">Невідомий</span>
                   )}
@@ -123,7 +122,7 @@ export function AppealPage() {
               <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
               <Field label="Виконавець">
                 {appeal.executorId ? (
-                  <Link to={`/executors/${appeal.executorId}`}>{appeal.executor}</Link>
+                  <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
                 ) : (
                   (appeal.executor ?? 'Не призначено')
                 )}

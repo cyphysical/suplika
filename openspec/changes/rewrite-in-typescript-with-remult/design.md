@@ -179,14 +179,20 @@ protected perimeter.
 
 ### Executors
 
-An executor is a person on the staff (`org_employee`), not a position: appeals name the person through the assignment
-(`respExecutorEOSID.employeeID`), so a person's appeals stay together across positions. On 2026-12-24, of the latest
-5,000 appeals, 4,737 named a person (20 people in 39 assignments), 248 only a position and 15 nobody. `Executor`
-(`executors`) keeps Suplika's UUID, the DocNet person and user IDs on the server only (the user ID is for mapping
-Suplika's users later), the full and short name, and the positions with their units. Executors are imported with the
-appeals they execute; `Appeal.executorId` links them, and `Appeal.executor` keeps DocNet's caption, which also names a
-position without a person. The appeals import window can list one executor's appeals (DocNet filters by
-`respExecutorEOSID.employeeID`; `notIsNull` on that reference fails with HTTP 500). Roles will later decide who sees
+An executor is a person on the staff (`org_employee`), not a position, so a person's appeals stay together across
+positions. An appeal names the person in its fact executor (`respExecutorEOSID`), which DocNet fills only once someone
+executes it; until then, its resolution names them: the executor responsible for an item (`doc_executor` with
+`respForExecItem`), the one who performed it or else the one planned. Suplika takes the fact executor, else the
+resolution's. On 2026-12-24, among the latest 1,000 appeals: 786 had a fact executor, and the resolution agreed in 780;
+203 named only a position, and the resolution named a person in 190; 11 named nobody. DocNet answers HTTP 500 to an
+`in` condition with a few hundred IDs, so lookups go a hundred at a time, and to `notIsNull` on a reference.
+
+`Executor` (`executors`) keeps Suplika's UUID, the DocNet person and user IDs on the server only (the user ID is for
+mapping Suplika's users later), the full and short name, and the positions with their units. Executors are imported
+with the appeals they execute, or from «Виконавці», which lists everyone holding a position (219 on 2026-12-24).
+`Appeal.executorId` links them; `Appeal.executor` keeps DocNet's caption, which also names a position without a
+person. The appeals import window can list one executor's appeals: it reads all of the period's appeals and filters on
+the executor they resolve to, since DocNet can filter on the fact executor only. Roles will later decide who sees
 executors and their appeals.
 
 ### Assistant

@@ -1,6 +1,5 @@
 import { DownloadIcon, ListChecksIcon, Loader2Icon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { GenderSelect, genderName } from '@/components/GenderSelect'
@@ -17,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
 import { formatDay } from '@/format'
+import { EntityLink } from '@/components/EntityLink'
 import { CitizensController, type CitizenSearch, type ListedCitizen } from '../../shared/CitizensController'
 import type { ImportStatus } from '../../shared/ImportController'
 
@@ -36,9 +36,9 @@ function columns(close: () => void): DataTableColumn<ListedCitizen>[] {
         const c = row.original
         const name = c.fullName || 'Без імені'
         return c.citizenId ? (
-          <Link to={`/citizens/${c.citizenId}`} onClick={close} className="font-medium">
+          <EntityLink to={`/citizens/${c.citizenId}`} onClick={close}>
             {name}
-          </Link>
+          </EntityLink>
         ) : (
           <span className="font-medium">{name}</span>
         )

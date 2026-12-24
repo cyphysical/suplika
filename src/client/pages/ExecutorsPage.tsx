@@ -1,11 +1,12 @@
 import { DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { IconButton } from '@/components/IconButton'
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
+import { EntityLink } from '@/components/EntityLink'
 import { Executor } from '../../shared/Executor'
 import { ExecutorImportDialog } from './ExecutorImportDialog'
 
@@ -16,9 +17,9 @@ const columns: DataTableColumn<Executor>[] = [
     id: 'fullName',
     header: 'ПІБ',
     cell: ({ row }) => (
-      <Link to={`/executors/${row.original.id}`} onClick={(e) => e.stopPropagation()} className="font-medium">
+      <EntityLink to={`/executors/${row.original.id}`}>
         {row.original.fullName || row.original.shortName || 'Без імені'}
-      </Link>
+      </EntityLink>
     ),
   },
   {

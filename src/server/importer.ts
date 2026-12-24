@@ -46,7 +46,6 @@ export async function walkAppeals(
   since: Date,
   pageSize: number,
   signal?: AbortSignal,
-  executorId?: number,
 ): Promise<DocnetAppeal[]> {
   if (!Number.isInteger(pageSize) || pageSize < 1) {
     throw new Error(`import: pageSize must be at least 1, got ${pageSize}`)
@@ -63,7 +62,7 @@ export async function walkAppeals(
   for (;;) {
     signal?.throwIfAborted()
     const atTime = await src.listAppeals(
-      { limit: pageSize, order: 'oldestFirst', modifiedAt: pos.modifiedAt, afterId: pos.id, executorId },
+      { limit: pageSize, order: 'oldestFirst', modifiedAt: pos.modifiedAt, afterId: pos.id },
       signal,
     )
     take(atTime)
@@ -73,7 +72,7 @@ export async function walkAppeals(
 
     signal?.throwIfAborted()
     const later = await src.listAppeals(
-      { limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt, executorId },
+      { limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt },
       signal,
     )
     take(later)
@@ -203,7 +202,11 @@ export class Importer implements ImportApi {
     }
 
     const since = new Date(this.#o.now().getTime() - periods[period] * day)
-    const appeals = await walkAppeals(this.#src, since, this.#o.pageSize, undefined, docnetExecutorId)
+    // DocNet can filter on the fact executor only, which misses appeals still assigned by their resolution alone: all
+    // of the period's appeals are read, and filtered on the executor they resolve to.
+    const appeals = (await walkAppeals(this.#src, since, this.#o.pageSize)).filter(
+      (a) => docnetExecutorId === undefined || a.executorId === docnetExecutorId,
+    )
     this.#listing = appeals.map(appealRecord).reverse()
     this.#o.log(
       `import: listed ${this.#listing.length} appeals modified in ${period}${executorId ? ' for one executor' : ''}`,

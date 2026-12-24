@@ -1,6 +1,5 @@
 import { DownloadIcon, ListChecksIcon, Loader2Icon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +17,7 @@ import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionStat
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
+import { EntityLink } from '@/components/EntityLink'
 import { Executor } from '../../shared/Executor'
 import { ImportController, type ImportStatus, type ListedAppeal, type Period } from '../../shared/ImportController'
 
@@ -48,9 +48,9 @@ function columns(close: Close): DataTableColumn<ListedAppeal>[] {
         const a = row.original
         if (!a.regNumber) return <span className="text-muted-foreground">Не зареєстровано</span>
         return a.appealId ? (
-          <Link to={`/appeals/${a.appealId}`} onClick={close} className="font-medium">
+          <EntityLink to={`/appeals/${a.appealId}`} onClick={close}>
             {a.regNumber}
-          </Link>
+          </EntityLink>
         ) : (
           <span className="font-medium">{a.regNumber}</span>
         )

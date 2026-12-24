@@ -20,8 +20,8 @@ export interface Appeal {
    */
   executor: string | undefined
   /**
-   * The DocNet ID of the person executing the appeal (the org_employee behind respExecutorEOSID), or undefined when
-   * only a position, or nobody, is assigned.
+   * The DocNet ID of the person executing the appeal (an org_employee): the fact executor (respExecutorEOSID), or
+   * while there is none, the executor responsible in the appeal's resolution. Undefined when neither names a person.
    */
   executorId: number | undefined
   /** The execution deadline (executionTerm) as a day in Kyiv, YYYY-MM-DD, or undefined when there is none. */
@@ -132,7 +132,10 @@ export interface AppealQuery {
   modifiedAfter?: Date
   /** Selects appeals with an ID above this one. */
   afterId?: number
-  /** Selects the appeals executed by this person (DocNet's org_employee ID), in any of their positions. */
+  /**
+   * Selects the appeals whose fact executor is this person (DocNet's org_employee ID), in any of their positions. It
+   * misses appeals only their resolution assigns to the person; to find those, filter on Appeal.executorId.
+   */
   executorId?: number
 }
 
@@ -164,7 +167,65 @@ export class DocnetClient {
     const repo = queryRepository(q, this.#conn.repository(appealEntity)).attrs(...appealAttrs)
     const rows = await repo.select(signal)
 
-    return rows.map(appealFromRow)
+    return this.#withResolutionExecutors(rows.map(appealFromRow), signal)
+  }
+
+  /**
+   * Fills in the executor of appeals that have no fact executor (respExecutorEOSID) yet from their resolution: the
+   * executor responsible for an item (doc_executor.respForExecItem), the one who performed it or else the one planned.
+   * DocNet sets the fact executor only later; until then the resolution names the person the appeal is assigned to.
+   * On 2026-12-24, among the latest 1,000 appeals, this named a person for 190 of 203 that named only a position, and
+   * agreed with the fact executor in 780 of 786 that had one.
+   */
+  async #withResolutionExecutors(appeals: Appeal[], signal?: AbortSignal): Promise<Appeal[]> {
+    const open = appeals.filter((a) => a.executorId === undefined).map((a) => a.id)
+    if (open.length === 0) {
+      return appeals
+    }
+
+    // DocNet fails on long lists in one condition: a hundred at a time.
+    const items: Row[] = []
+    for (let i = 0; i < open.length; i += inBatch) {
+      items.push(
+        ...(await this.#conn
+          .repository('doc_execitem')
+          .attrs('ID', 'docID')
+          .where('docID', 'in', open.slice(i, i + inBatch))
+          .select(signal)),
+      )
+    }
+    const docOfItem = new Map(items.map((i) => [idAttr(i, 'ID')!, idAttr(i, 'docID')!]))
+    const itemIds = [...docOfItem.keys()]
+    const executors: Row[] = []
+    for (let i = 0; i < itemIds.length; i += inBatch) {
+      executors.push(
+        ...(await this.#conn
+          .repository('doc_executor')
+          .attrs(...resolutionExecutorAttrs)
+          .where('execItemID', 'in', itemIds.slice(i, i + inBatch))
+          .orderBy('ID')
+          .select(signal)),
+      )
+    }
+
+    const responsible = new Map<number, { id: number; caption: string | undefined }>()
+    for (const x of executors) {
+      if (value(x, 'respForExecItem') !== true && value(x, 'respForExecItem') !== 1) continue
+      const performed = idAttr(x, 'orgUnitEOSID.employeeID')
+      const id = performed ?? idAttr(x, 'plannedOrgUnitEOSID.employeeID')
+      const doc = docOfItem.get(idAttr(x, 'execItemID')!)
+      if (id === undefined || doc === undefined || responsible.has(doc)) continue
+      const caption =
+        performed !== undefined
+          ? stringAttr(x, 'orgUnitEOSID.caption')
+          : (stringAttr(x, 'plannedOrgUnitCaption') ?? stringAttr(x, 'plannedOrgUnitEOSID.caption'))
+      responsible.set(doc, { id, caption })
+    }
+
+    return appeals.map((a) => {
+      const r = a.executorId === undefined ? responsible.get(a.id) : undefined
+      return r === undefined ? a : { ...a, executorId: r.id, executor: r.caption ?? a.executor }
+    })
   }
 
   /**
@@ -373,6 +434,21 @@ function queryRepository(q: AppealQuery, r: Repository): Repository {
 
   return r.limit(q.limit)
 }
+
+/** How many IDs one `in` condition carries: DocNet answers HTTP 500 to a few hundred. */
+const inBatch = 100
+
+/** A resolution executor's attributes, to tell the person responsible for an appeal. */
+const resolutionExecutorAttrs = [
+  'ID',
+  'execItemID',
+  'respForExecItem',
+  'orgUnitEOSID.employeeID',
+  'orgUnitEOSID.caption',
+  'plannedOrgUnitEOSID.employeeID',
+  'plannedOrgUnitEOSID.caption',
+  'plannedOrgUnitCaption',
+] as const
 
 function appealFromRow(row: Row): Appeal {
   const id = value(row, 'ID')

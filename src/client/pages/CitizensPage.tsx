@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { GenderSelect, genderName } from '@/components/GenderSelect'
@@ -9,6 +9,7 @@ import { ValueSelect } from '@/components/ValueSelect'
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
 import { formatDay } from '@/format'
+import { EntityLink } from '@/components/EntityLink'
 import { Citizen } from '../../shared/Citizen'
 import { CitizenImportDialog } from './CitizenImportDialog'
 
@@ -22,9 +23,7 @@ const columns: DataTableColumn<Citizen>[] = [
     id: 'fullName',
     header: 'ПІБ',
     cell: ({ row }) => (
-      <Link to={`/citizens/${row.original.id}`} onClick={(e) => e.stopPropagation()} className="font-medium">
-        {row.original.fullName || 'Без імені'}
-      </Link>
+      <EntityLink to={`/citizens/${row.original.id}`}>{row.original.fullName || 'Без імені'}</EntityLink>
     ),
   },
   {

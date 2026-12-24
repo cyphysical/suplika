@@ -1,6 +1,5 @@
 import { DownloadIcon, ListChecksIcon, Loader2Icon, RefreshCwIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { IconButton } from '@/components/IconButton'
@@ -15,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
+import { EntityLink } from '@/components/EntityLink'
 import { ExecutorsController, type ListedExecutor } from '../../shared/ExecutorsController'
 import type { ImportStatus } from '../../shared/ImportController'
 
@@ -34,9 +34,9 @@ function columns(close: () => void): DataTableColumn<ListedExecutor>[] {
         const e = row.original
         const name = e.fullName || 'Без імені'
         return e.executorId ? (
-          <Link to={`/executors/${e.executorId}`} onClick={close} className="font-medium">
+          <EntityLink to={`/executors/${e.executorId}`} onClick={close}>
             {name}
-          </Link>
+          </EntityLink>
         ) : (
           <span className="font-medium">{name}</span>
         )
