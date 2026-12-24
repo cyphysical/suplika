@@ -11,15 +11,18 @@ export interface Settings {
   pageSize: number
   /** The assistant's model, Google Gemini; undefined when no key is set, and the chat then answers with previews. */
   assistant: { apiKey: string; model: string } | undefined
-  /** The model that reads scans' text, Google Gemini for now; undefined when no key is set, and there is no OCR. */
+  /** The model that reads scans' text, through Google's API for now; undefined when no key is set, and no OCR. */
   ocr: { apiKey: string; model: string } | undefined
 }
 
-/** The OCR model when SUPLIKA_OCR_MODEL is not set: reading is done once per file, so accuracy beats speed. */
-export const defaultOcrModel = 'gemini-3.5-flash'
-
-/** The assistant's model when SUPLIKA_ASSISTANT_MODEL is not set. */
-export const defaultAssistantModel = 'gemini-3.5-flash'
+/**
+ * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set: Gemma, Google's open-weights model, through
+ * Google's API with the same key. It can also run inside the regulator's infrastructure. On 2026-12-24 the
+ * mixture-of-experts model answered with a tool call in 13 s and read a scan in 16 s, as fast as gemini-3.5-flash;
+ * gemma-4-31b-it took three to five times as long.
+ */
+export const defaultOcrModel = 'gemma-4-26b-a4b-it'
+export const defaultAssistantModel = 'gemma-4-26b-a4b-it'
 
 /** Reads the settings from env, or throws an error naming every missing or invalid one. */
 export function readSettings(env: Record<string, string | undefined>): Settings {

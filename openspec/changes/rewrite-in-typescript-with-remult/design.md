@@ -198,8 +198,8 @@ executors and their appeals.
 ### OCR
 
 An appeal's text is read from its scan by an OCR engine behind the `Ocr` interface (`src/server/ocr.ts`): `model`
-names it, and `recognize` returns a document's text. In development it is Gemini (`SUPLIKA_OCR_MODEL`, default
-`gemini-3.5-flash`, with the assistant's `GEMINI_API_KEY`), through `modelOcr`, which takes any AI SDK language model
+names it, and `recognize` returns a document's text. In development it is Gemma through Google's API
+(`SUPLIKA_OCR_MODEL`, default `gemma-4-26b-a4b-it`, with the assistant's `GEMINI_API_KEY`), through `modelOcr`, which takes any AI SDK language model
 that reads files. In production a model deployed inside the regulator's infrastructure replaces it: through `modelOcr`
 when it is served behind an OpenAI-compatible API (vLLM, Ollama; `@ai-sdk/openai-compatible`), or as its own `Ocr`
 implementation for an OCR engine that is not a language model.
@@ -221,7 +221,7 @@ SDK's `useChat`), through which the user asks Suplika to do things. Pages listed
 it; none do yet, settings are meant to. The conversation lasts while the tab is open. The assistant's actions are to
 come from a local MCP server, in JavaScript, that forwards them to Suplika's server; `src/client/assistant/tools.ts`
 names the planned ones. The model is Google Gemini through the AI SDK (`@ai-sdk/google`): the server streams its
-replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemini-3.5-flash`; `gemini-3.5-flash-lite` answers in about a second where it takes 12–18 s),
+replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemma-4-26b-a4b-it`, Google's open-weights model; on 2026-12-24 it answered with a tool call in 13 s, as fast as `gemini-3.5-flash`, and `gemini-3.5-flash-lite` answers in about a second),
 and `make dev` and `make serve` read the key from 1Password when the variable holds an `op://` reference. The model reads Suplika's database through read-only tools that run on the server
 (`src/server/assistantTools.ts`): search and open appeals, citizens and executors, and appeal totals by state, type and
 executor; at most 50 rows per call. It cannot change data: imports, assigning a citizen and deleting stay in the

@@ -78,9 +78,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## AI
 
-- **Assistant:** Gemini through the AI SDK, model set by `SUPLIKA_ASSISTANT_MODEL` (default `gemini-3.5-flash`;
-  flash-lite answers faster). Read-only tools over Suplika's database and the open page; conversations persist.
-- **OCR behind an `Ocr` interface:** Gemini in development, a model inside the regulator's infrastructure later.
+- **Gemma by default for the assistant and OCR** (`gemma-4-26b-a4b-it`, 2026-12-24): open weights, so the same model
+  can later run inside the regulator's infrastructure; through Google's API in development, as fast as
+  `gemini-3.5-flash`. `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL` choose another.
+- **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, and a tool to
+  recognize a document on request; conversations persist.
+- **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
+  infrastructure later.
 
 ## Planned
 
