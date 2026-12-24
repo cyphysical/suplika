@@ -1,6 +1,7 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { textRecognized } from '@/assistant/events'
+import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { IconButton } from '@/components/IconButton'
@@ -144,7 +145,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
                   </MessageScrollerItem>
                 ))
               )}
-              {status === 'submitted' && <p className="text-sm text-muted-foreground">Думаю…</p>}
+              {busy && <Pending tool={runningTool(messages)} />}
               {error && <p className="text-sm text-destructive">Асистент не відповів: {errorText(error)}</p>}
             </MessageScrollerContent>
           </MessageScrollerViewport>
@@ -397,4 +398,13 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: (w: number
       onKeyDown={onKeyDown}
     />
   )
+}
+
+/** The tool the reply is running now, if its latest part is a call still waiting for its result. */
+function runningTool(messages: UIMessage[]): string | undefined {
+  const last = messages.at(-1)
+  const part = last?.role === 'assistant' ? last.parts.at(-1) : undefined
+  return part && isToolUIPart(part) && (part.state === 'input-streaming' || part.state === 'input-available')
+    ? getToolName(part)
+    : undefined
 }
