@@ -1,7 +1,7 @@
 import express from 'express'
 import { IntegrityError, NotFoundError } from '../docnet/index.js'
 import { errorMessage } from './errors.js'
-import type { Scans } from './scans.js'
+import { scanRequest, type Scans } from './scans.js'
 import type { Store } from './store.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -26,23 +26,15 @@ export function scanRoutes(store: Store, scans: Scans): express.Router {
         return
       }
 
-      if (appeal.fileMd5 === null) {
+      const request = scanRequest(appeal)
+      if (request === undefined) {
         fail(404, 'У звернення немає основного документа')
         return
       }
 
       let file
       try {
-        file = await scans.scan({
-          appealId: appeal.id,
-          docnetId: appeal.docnetId,
-          file: {
-            contentType: appeal.fileContentType ?? 'application/octet-stream',
-            size: appeal.fileSize ?? 0,
-            md5: appeal.fileMd5,
-            revision: appeal.fileRevision ?? 0,
-          },
-        })
+        file = await scans.scan(request)
       } catch (err) {
         if (err instanceof NotFoundError) {
           fail(404, 'Скану немає в DocNet')

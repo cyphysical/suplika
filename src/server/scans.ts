@@ -76,3 +76,28 @@ export class Scans {
     }
   }
 }
+
+/** The scan request for a stored appeal, or undefined when it has no main document. */
+export function scanRequest(appeal: {
+  id: string
+  docnetId: number
+  fileMd5: string | null
+  fileContentType: string | null
+  fileSize: number | null
+  fileRevision: number | null
+}): ScanRequest | undefined {
+  if (appeal.fileMd5 === null) {
+    return undefined
+  }
+
+  return {
+    appealId: appeal.id,
+    docnetId: appeal.docnetId,
+    file: {
+      contentType: appeal.fileContentType ?? 'application/octet-stream',
+      size: appeal.fileSize ?? 0,
+      md5: appeal.fileMd5,
+      revision: appeal.fileRevision ?? 0,
+    },
+  }
+}

@@ -11,7 +11,12 @@ export interface Settings {
   pageSize: number
   /** The assistant's model, Google Gemini; undefined when no key is set, and the chat then answers with previews. */
   assistant: { apiKey: string; model: string } | undefined
+  /** The model that reads scans' text, Google Gemini for now; undefined when no key is set, and there is no OCR. */
+  ocr: { apiKey: string; model: string } | undefined
 }
+
+/** The OCR model when SUPLIKA_OCR_MODEL is not set: reading is done once per file, so accuracy beats speed. */
+export const defaultOcrModel = 'gemini-3.5-flash'
 
 /** The assistant's model when SUPLIKA_ASSISTANT_MODEL is not set. */
 export const defaultAssistantModel = 'gemini-3.5-flash-lite'
@@ -66,6 +71,10 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
       (env.GEMINI_API_KEY ?? '') === ''
         ? undefined
         : { apiKey: env.GEMINI_API_KEY!, model: env.SUPLIKA_ASSISTANT_MODEL || defaultAssistantModel },
+    ocr:
+      (env.GEMINI_API_KEY ?? '') === ''
+        ? undefined
+        : { apiKey: env.GEMINI_API_KEY!, model: env.SUPLIKA_OCR_MODEL || defaultOcrModel },
   }
 }
 

@@ -25,6 +25,9 @@ import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
 import { assistantRoutes } from './assistant.js'
 import { assistantTools } from './assistantTools.js'
+import { appealTextRoutes, AppealTexts } from './appealTexts.js'
+import { modelOcr } from './ocr.js'
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
@@ -35,7 +38,8 @@ async function main(): Promise<void> {
   const s = readSettings(process.env)
   log(
     `settings: DocNet ${s.docnetInsecure ? 'without certificate checks' : 'with certificate checks'}, ` +
-      `listening on ${s.host}:${s.port}, ${s.pageSize} appeals per DocNet request`,
+      `listening on ${s.host}:${s.port}, ${s.pageSize} appeals per DocNet request, ` +
+      `assistant ${s.assistant?.model ?? 'off'}, OCR ${s.ocr?.model ?? 'off'}`,
   )
   if (!isLoopback(s.host)) {
     log(`warning: ${s.host} is not a loopback address; the server has no authentication and serves citizens' scans`)
@@ -56,12 +60,26 @@ async function main(): Promise<void> {
   CitizensController.store = store
   ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   const scans = new Scans(client, store, log)
+  // OCR is Gemini in development; a model inside the regulator's infrastructure can replace it through the Ocr
+  // interface (ocr.ts).
+  const texts =
+    s.ocr &&
+    new AppealTexts(
+      store,
+      scans,
+      modelOcr(createGoogleGenerativeAI({ apiKey: s.ocr.apiKey })(s.ocr.model), s.ocr.model),
+      log,
+    )
 
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
     controllers: [ImportController, AppealsController, CitizensController, ExecutorsController],
-    routes: [scanRoutes(store, scans), assistantRoutes(s.assistant, store, assistantTools(db), log)],
+    routes: [
+      scanRoutes(store, scans),
+      appealTextRoutes(texts),
+      assistantRoutes(s.assistant, store, assistantTools(db, texts), log),
+    ],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })
 

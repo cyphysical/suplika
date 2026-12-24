@@ -195,6 +195,25 @@ person. The appeals import window can list one executor's appeals: it reads all 
 the executor they resolve to, since DocNet can filter on the fact executor only. Roles will later decide who sees
 executors and their appeals.
 
+### OCR
+
+An appeal's text is read from its scan by an OCR engine behind the `Ocr` interface (`src/server/ocr.ts`): `model`
+names it, and `recognize` returns a document's text. In development it is Gemini (`SUPLIKA_OCR_MODEL`, default
+`gemini-3.5-flash`, with the assistant's `GEMINI_API_KEY`), through `modelOcr`, which takes any AI SDK language model
+that reads files. In production a model deployed inside the regulator's infrastructure replaces it: through `modelOcr`
+when it is served behind an OpenAI-compatible API (vLLM, Ollama; `@ai-sdk/openai-compatible`), or as its own `Ocr`
+implementation for an OCR engine that is not a language model.
+
+The text is read once per file and model and stored in `ocr_texts` (server-only, keyed by the file's MD5 and the
+model), so another model's reading does not replace it and a re-imported appeal with the same file is not read again.
+`AppealTexts` downloads the scan first if needed; `GET /api/appeals/:id/text` serves the text, the appeal page shows it
+beside the scan, and the assistant's `read_appeal_document` tool reads it. Without a key there is no OCR and the route
+answers 503.
+
+The text can be corrected on the appeal page. A correction is stored per file in `corrected_texts` (server-only),
+whichever model read it, and shown, and given to the assistant, in place of the model's reading; the reading itself
+stays in `ocr_texts`, so `PUT /api/appeals/:id/text { text: null }` restores it.
+
 ### Assistant
 
 A chat panel on the right of every page (shadcn's Message Scroller, Message, Bubble and Input Group, driven by the AI

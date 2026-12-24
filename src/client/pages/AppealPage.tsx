@@ -1,11 +1,24 @@
-import { ArrowLeftIcon, Loader2Icon, UserPenIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  Columns2Icon,
+  FileImageIcon,
+  FileTextIcon,
+  Loader2Icon,
+  RotateCcwIcon,
+  SaveIcon,
+  UserPenIcon,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
@@ -48,6 +61,11 @@ export function AppealPage() {
     }
   }, [id, reloads])
 
+  const [view, setView] = useDocumentView()
+  // Whether the text has been shown on this page; until then it is not read.
+  const [textShown, setTextShown] = useState(view !== 'scan')
+  if (view !== 'scan' && !textShown) setTextShown(true)
+
   const back = (
     <Link to="/" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
       <ArrowLeftIcon className="size-4" /> До списку звернень
@@ -76,77 +94,140 @@ export function AppealPage() {
     )
   }
 
+  const hasDocument = appeal.fileMd5 !== null
+
   return (
     <div className="space-y-4">
       {back}
-      {/* As in Megapolis.DocNet: the document on the left, its card on the right. Stacked, the card comes first. */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card className="h-fit lg:order-2">
-          <CardHeader>
-            <CardTitle>{appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-3 text-sm">
-              <Field label="Громадянин">
-                <div className="flex items-center gap-2">
-                  {appeal.citizenId ? (
-                    <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
-                  ) : (
-                    <span className="text-muted-foreground">Невідомий</span>
+      {/*
+        The document on the left and the appeal's card on the right, as in Megapolis.DocNet; narrow, the card comes
+        first. The document is the scan, its text, or both side by side to compare them line by line, as the toggle
+        above it says; side by side only where there is room for both, else one under the other.
+      */}
+      <div className="@container">
+        <div className="grid gap-6 @4xl:grid-cols-[1fr_20rem]">
+          <Card className="h-fit @4xl:order-2">
+            <CardHeader>
+              <CardTitle>{appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-3 text-sm">
+                <Field label="Громадянин">
+                  <div className="flex items-center gap-2">
+                    {appeal.citizenId ? (
+                      <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
+                    ) : (
+                      <span className="text-muted-foreground">Невідомий</span>
+                    )}
+                    <IconButton
+                      variant="ghost"
+                      size="icon-sm"
+                      className="ml-auto"
+                      label="Призначити іншого громадянина"
+                      icon={<UserPenIcon />}
+                      onClick={() => setPicking(true)}
+                    />
+                  </div>
+                  {appeal.citizenAssignedAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не експортовано в DocNet
+                    </p>
                   )}
-                  <IconButton
-                    variant="ghost"
-                    size="icon-sm"
-                    className="ml-auto"
-                    label="Призначити іншого громадянина"
-                    icon={<UserPenIcon />}
-                    onClick={() => setPicking(true)}
+                  <CitizenPicker
+                    open={picking}
+                    onOpenChange={setPicking}
+                    onPick={(c) => void assign(c)}
+                    currentId={appeal.citizenId}
                   />
+                </Field>
+                <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
+                <Field label="Дата реєстрації">
+                  {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}
+                </Field>
+                <Field label="Стан">
+                  <Badge variant="secondary">{stateName(appeal.state)}</Badge>
+                </Field>
+                <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
+                <Field label="Виконавець">
+                  {appeal.executorId ? (
+                    <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
+                  ) : (
+                    (appeal.executor ?? 'Не призначено')
+                  )}
+                </Field>
+                <Field label="Термін виконання">
+                  {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
+                </Field>
+                <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
+                <Field label="Імпортовано">{formatDateTime(appeal.importedAt)}</Field>
+                <Field label="Основний документ">
+                  {appeal.fileMd5 === null
+                    ? 'Немає'
+                    : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
+                </Field>
+              </dl>
+            </CardContent>
+          </Card>
+          <div className="@container min-w-0 space-y-3 @4xl:order-1">
+            {hasDocument && (
+              <div className="flex">
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  className="ml-auto"
+                  aria-label="Що показувати"
+                  value={view}
+                  // Clicking the pressed item would unpress it; a view is always chosen.
+                  onValueChange={(v) => v && setView(v as DocumentView)}
+                >
+                  <ToggleGroupItem value="scan" aria-label="Лише скан">
+                    <FileImageIcon /> Скан
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="text" aria-label="Лише текст">
+                    <FileTextIcon /> Текст
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="both" aria-label="Скан і текст поруч">
+                    <Columns2Icon /> Скан і текст
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            )}
+            <div className={cn('grid gap-6', view === 'both' && '@3xl:grid-cols-2')}>
+              <div className={cn('min-w-0', view === 'text' && 'hidden')}>
+                <Scan appeal={appeal} />
+              </div>
+              {/* Kept mounted once shown, so switching views keeps unsaved edits; read only once someone shows it. */}
+              {hasDocument && textShown && (
+                <div className={cn('min-w-0', view === 'scan' && 'hidden')}>
+                  <DocumentText appealId={appeal.id} />
                 </div>
-                {appeal.citizenAssignedAt && (
-                  <p className="text-xs text-muted-foreground">
-                    Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не експортовано в DocNet
-                  </p>
-                )}
-                <CitizenPicker
-                  open={picking}
-                  onOpenChange={setPicking}
-                  onPick={(c) => void assign(c)}
-                  currentId={appeal.citizenId}
-                />
-              </Field>
-              <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
-              <Field label="Дата реєстрації">{appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}</Field>
-              <Field label="Стан">
-                <Badge variant="secondary">{stateName(appeal.state)}</Badge>
-              </Field>
-              <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
-              <Field label="Виконавець">
-                {appeal.executorId ? (
-                  <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
-                ) : (
-                  (appeal.executor ?? 'Не призначено')
-                )}
-              </Field>
-              <Field label="Термін виконання">
-                {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
-              </Field>
-              <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
-              <Field label="Імпортовано">{formatDateTime(appeal.importedAt)}</Field>
-              <Field label="Основний документ">
-                {appeal.fileMd5 === null
-                  ? 'Немає'
-                  : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
-              </Field>
-            </dl>
-          </CardContent>
-        </Card>
-        <div className="min-w-0 lg:order-1">
-          <Scan appeal={appeal} />
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
   )
+}
+
+/** What the appeal page shows of the document: the scan, its text, or both side by side. */
+type DocumentView = 'scan' | 'text' | 'both'
+
+const viewKey = 'suplika.appeal.view'
+
+/** The document view, remembered across appeals and visits; both by default. */
+function useDocumentView(): [DocumentView, (v: DocumentView) => void] {
+  const [view, setState] = useState<DocumentView>(() => {
+    const v = localStorage.getItem(viewKey)
+    return v === 'scan' || v === 'text' || v === 'both' ? v : 'both'
+  })
+  const set = (v: DocumentView) => {
+    localStorage.setItem(viewKey, v)
+    setState(v)
+  }
+  return [view, set]
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -199,4 +280,130 @@ function Scan({ appeal }: { appeal: Appeal }) {
   }
 
   return <iframe title="Скан звернення" src={src} className="h-[80vh] w-full rounded-lg border" />
+}
+
+interface DocumentTextResult {
+  text: string
+  model: string
+  recognizedAt: string
+  correctedAt: string | null
+}
+
+/** Calls the appeal's text route; an error answer's plain text becomes the thrown error's message. */
+async function textRequest(appealId: string, init?: RequestInit): Promise<DocumentTextResult> {
+  const r = await fetch(`/api/appeals/${appealId}/text`, init)
+  if (!r.ok) throw new Error((await r.text()) || `${r.status} ${r.statusText}`)
+  return (await r.json()) as DocumentTextResult
+}
+
+/**
+ * The text of the appeal's document, as the server's OCR model read it or as someone corrected it, editable to fix what
+ * the model misread. The first reading of a document takes a while; after that the server returns the stored text.
+ */
+function DocumentText({ appealId }: { appealId: string }) {
+  const [result, setResult] = useState<DocumentTextResult | { error: string }>()
+  // The text being edited; undefined until loaded.
+  const [draft, setDraft] = useState<string>()
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    textRequest(appealId)
+      .then((t) => {
+        if (!current) return
+        setResult(t)
+        setDraft(t.text)
+      })
+      .catch((err: unknown) => current && setResult({ error: errorText(err) }))
+    return () => {
+      current = false
+    }
+  }, [appealId])
+
+  const save = async (text: string | null) => {
+    setSaving(true)
+    try {
+      const t = await textRequest(appealId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      })
+      setResult(t)
+      setDraft(t.text)
+      toast.success(text === null ? 'Повернуто розпізнаний текст' : 'Текст збережено')
+    } catch (err) {
+      toast.error(`Не вдалося зберегти текст: ${errorText(err)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (result === undefined) {
+    return (
+      <p className="flex h-[80vh] items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
+        <Loader2Icon className="size-4 animate-spin" /> Розпізнаю текст документа; перший раз це може тривати до
+        хвилини…
+      </p>
+    )
+  }
+  if ('error' in result) {
+    return (
+      <p className="flex h-[80vh] items-center justify-center rounded-lg border p-4 text-sm text-destructive">
+        Не вдалося отримати текст: {result.error}
+      </p>
+    )
+  }
+
+  const changed = draft !== result.text
+  return (
+    <div className="flex h-[80vh] flex-col gap-2">
+      <div className="flex min-h-7 items-center gap-1">
+        <p className="mr-auto text-xs text-muted-foreground">
+          Розпізнано моделлю {result.model} {formatDateTime(new Date(result.recognizedAt))}
+          {result.correctedAt && `, виправлено в Супліці ${formatDateTime(new Date(result.correctedAt))}`}
+        </p>
+        {result.correctedAt && !changed && (
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            label="Повернути текст, як його розпізнала модель"
+            icon={<RotateCcwIcon />}
+            disabled={saving}
+            onClick={() => void save(null)}
+          />
+        )}
+      </div>
+      <Textarea
+        aria-label="Текст документа"
+        className="min-h-0 flex-1 resize-none [field-sizing:fixed] bg-card"
+        value={draft ?? ''}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+            e.preventDefault()
+            if (changed && !saving) void save(draft ?? '')
+          }
+        }}
+        disabled={saving}
+      />
+      {/* Unsaved changes bring up the save bar; without them, a reminder to check the text against the scan. */}
+      {changed ? (
+        <div className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
+          <p className="mr-auto text-sm">Є незбережені зміни</p>
+          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(result.text)}>
+            Скасувати
+          </Button>
+          <Button size="sm" disabled={saving} onClick={() => void save(draft ?? '')}>
+            {saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />}
+            Зберегти
+            <kbd className="ml-1 text-xs opacity-70">⌘S</kbd>
+          </Button>
+        </div>
+      ) : (
+        <p className="py-2 text-xs text-muted-foreground">
+          Текст може містити помилки розпізнавання: звіряйте зі сканом і виправляйте тут.
+        </p>
+      )}
+    </div>
+  )
 }

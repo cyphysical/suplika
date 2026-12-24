@@ -4,10 +4,12 @@ import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
 import type { UIMessage } from 'ai'
 import { AssistantChat } from './AssistantChat.js'
+import { OcrText } from './OcrText.js'
+import { CorrectedText } from './CorrectedText.js'
 import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
-export const entities = [Appeal, Citizen, Executor, StoredFile, AssistantChat]
+export const entities = [Appeal, Citizen, Executor, StoredFile, AssistantChat, OcrText, CorrectedText]
 
 /** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
@@ -421,6 +423,33 @@ export class Store {
   /** Returns the stored content with the given MD5, or undefined when there is none. */
   async file(md5: string): Promise<StoredFile | undefined> {
     return (await new Remult(this.#db).repo(StoredFile).findId(md5)) ?? undefined
+  }
+
+  /** Returns the text the given model read from the file with the given MD5, or undefined when it has not read it. */
+  async ocrText(md5: string, model: string): Promise<{ text: string; recognizedAt: Date } | undefined> {
+    const found = await new Remult(this.#db).repo(OcrText).findFirst({ md5, model })
+    return found && { text: found.text, recognizedAt: found.recognizedAt }
+  }
+
+  /** Returns the corrected text of the file with the given MD5, or undefined when nobody corrected it. */
+  async correctedText(md5: string): Promise<{ text: string; correctedAt: Date } | undefined> {
+    const found = await new Remult(this.#db).repo(CorrectedText).findId(md5)
+    return found ? { text: found.text, correctedAt: found.correctedAt } : undefined
+  }
+
+  /** Saves a file's corrected text, or with text undefined removes the correction. */
+  async saveCorrectedText(md5: string, text: string | undefined): Promise<void> {
+    const repo = new Remult(this.#db).repo(CorrectedText)
+    if (text === undefined) {
+      await repo.deleteMany({ where: { md5 } })
+      return
+    }
+    await repo.upsert({ where: { md5 }, set: { text, correctedAt: new Date() } })
+  }
+
+  /** Saves the text a model read from a file, replacing what that model read before. */
+  async saveOcrText(md5: string, model: string, text: string, recognizedAt: Date): Promise<void> {
+    await new Remult(this.#db).repo(OcrText).upsert({ where: { md5, model }, set: { text, recognizedAt } })
   }
 }
 

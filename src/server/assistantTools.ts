@@ -3,6 +3,7 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { AppealTextError, type AppealTexts } from './appealTexts.js'
 
 /** The most rows one tool call returns, so a reply stays small enough for the model. */
 const maxRows = 50
@@ -58,10 +59,10 @@ function executorView(e: Executor) {
 }
 
 /**
- * The assistant's tools: read-only queries over Suplika's database, run on the server. They change nothing; imports,
- * assignments and deletions stay in the interface.
+ * The assistant's tools: read-only queries over Suplika's database, run on the server, and, with texts, reading an
+ * appeal's document. They change nothing; imports, assignments and deletions stay in the interface.
  */
-export function assistantTools(db: DataProvider): ToolSet {
+export function assistantTools(db: DataProvider, texts: AppealTexts | undefined): ToolSet {
   const remult = new Remult(db)
   const appeals = remult.repo(Appeal)
   const citizens = remult.repo(Citizen)
@@ -223,6 +224,33 @@ export function assistantTools(db: DataProvider): ToolSet {
         const own = await appeals.find({ where: { executorId: id }, limit: maxRows })
         return { executor: executorView(e), appeals: own.map(appealView) }
       },
+    }),
+
+    ...(texts && {
+      read_appeal_document: tool({
+        description:
+          'Прочитати текст основного документа звернення (скану) за ID звернення в Супліці. Перше читання розпізнає скан і може тривати до хвилини; далі текст береться збереженим.',
+        inputSchema: jsonSchema<{ id: string }>({
+          type: 'object',
+          properties: { id: { type: 'string', description: 'ID звернення в Супліці' } },
+          required: ['id'],
+          additionalProperties: false,
+        }),
+        execute: async ({ id }) => {
+          try {
+            const t = await texts.text(id)
+            const limit = 30_000
+            return {
+              text: t.text.length > limit ? `${t.text.slice(0, limit)}\n[… текст обрізано]` : t.text,
+              model: t.model,
+              correctedByPerson: t.correctedAt !== null,
+            }
+          } catch (err) {
+            if (err instanceof AppealTextError) return { error: err.message }
+            throw err
+          }
+        },
+      }),
     }),
 
     appeal_totals: tool({
