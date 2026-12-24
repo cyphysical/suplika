@@ -46,7 +46,7 @@ export class ImportController {
    * Reads the appeals modified within period before now from DocNet, newest first, and stores nothing. With
    * executorId, Suplika's ID of an executor, only the appeals that person executes.
    */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'import' })
   static async list(period: Period, executorId?: string): Promise<ListedAppeal[]> {
     return api().list(period, executorId)
   }
@@ -55,7 +55,7 @@ export class ImportController {
    * Stores the selected appeals of the latest listing, and returns how many it stored and the latest listing with
    * updated statuses.
    */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'import' })
   static async importSelected(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }> {
     return api().importSelected(docnetIds)
   }

@@ -208,6 +208,23 @@ export class DocnetClient {
     return this.#withAddresses(rows, signal)
   }
 
+  /** Returns every staff member who holds a position (has an assignment, org_employeeonstaff), with their positions. */
+  async listExecutors(signal?: AbortSignal): Promise<Executor[]> {
+    const assigned = await this.#conn
+      .repository('org_employeeonstaff')
+      .attrs('employeeID')
+      .limit(100_000)
+      .select(signal)
+    const ids = [...new Set(assigned.map((a) => idAttr(a, 'employeeID')).filter((id) => id !== undefined))]
+
+    const executors: Executor[] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      executors.push(...(await this.executorsByIds(ids.slice(i, i + 500), signal)))
+    }
+
+    return executors.sort((a, b) => a.fullName.localeCompare(b.fullName, 'uk'))
+  }
+
   /** Returns the staff members with the given IDs that DocNet has, with their positions, in no particular order. */
   async executorsByIds(ids: number[], signal?: AbortSignal): Promise<Executor[]> {
     if (ids.length === 0) {

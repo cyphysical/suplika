@@ -15,7 +15,7 @@ export class AppealsController {
    * Deletes the stored appeals with the given Suplika IDs, and their scans unless another appeal uses the same file.
    * The appeals stay in DocNet and can be imported again. Returns how many were deleted.
    */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'appeals' })
   static async deleteAppeals(ids: string[]): Promise<number> {
     if (AppealsController.store === undefined) {
       throw new Error('appeals: the server has not set AppealsController.store')
@@ -28,7 +28,7 @@ export class AppealsController {
    * Assigns a different citizen to the appeal, in Suplika only. The change is recorded so a later export can send it
    * to DocNet; assigning DocNet's own citizen again clears it.
    */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'appeals' })
   static async assignCitizen(appealId: string, citizenId: string): Promise<void> {
     if (AppealsController.store === undefined) {
       throw new Error('appeals: the server has not set AppealsController.store')

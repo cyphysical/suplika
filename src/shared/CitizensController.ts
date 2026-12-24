@@ -35,7 +35,7 @@ export class CitizensController {
   static importer: CitizensApi | undefined
 
   /** Searches DocNet's register by name, and by gender code (F or M) when given, and stores nothing. */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
   static async search(name: string, gender?: string): Promise<CitizenSearch> {
     return api().search(name, gender)
   }
@@ -44,7 +44,7 @@ export class CitizensController {
    * Stores the selected citizens of the latest search, assigns them to stored appeals that DocNet links to them and
    * that had no citizen, and returns the counts and the latest search with updated statuses.
    */
-  @BackendMethod({ allowed: true, transactional: false })
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
   static async importSelected(
     docnetIds: number[],
   ): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }> {

@@ -129,7 +129,9 @@ runs on its own, and nothing about listings or imports is recorded.
   yet, and the main screen and the API still address stored appeals by UUID only.
 - **Methods:** `ImportController.list(period)` and `importSelected(ids)` are Remult `@BackendMethod`s, awaited by the
   screen. A listing of a year takes some dozens of requests; the screen shows it is running. Two listings at once are
-  harmless: the later one replaces the kept listing.
+  harmless: the later one replaces the kept listing. Remult routes a static `@BackendMethod` by its name alone, so each
+  controller sets its own `apiPrefix` (`import`, `appeals`, `citizens`, `executors`); without it, controllers' methods
+  of the same name, such as `list`, shared one route.
 - Alternative: the screen sends the appeals' fields back for import. Rejected: the server would store whatever a
   request carries instead of what DocNet returned.
 - Alternative: import by refetching each selected ID from DocNet. Rejected for now: the client has no query by a list

@@ -25,6 +25,11 @@ export interface AppealRecord {
   docnetExecutorId: number | null
 }
 
+/** A stored executor: Suplika's ID and the fields imports compare. */
+export interface StoredExecutor extends ExecutorRecord {
+  id: string
+}
+
 /** An executor as imports save it: DocNet's IDs and fields. */
 export interface ExecutorRecord {
   docnetId: number
@@ -286,6 +291,47 @@ export class Store {
         .repo(Executor)
         .upsert(executors.map((e) => ({ where: { docnetId: e.docnetId }, set: { ...e, importedAt } })))
     })
+  }
+
+  /** Returns the stored executors with the given DocNet IDs. */
+  async executorsByDocnetIds(ids: number[]): Promise<StoredExecutor[]> {
+    if (ids.length === 0) {
+      return []
+    }
+
+    const found = await new Remult(this.#db).repo(Executor).find({ where: { docnetId: { $in: ids } } })
+    return found.map((e) => ({
+      id: e.id,
+      docnetId: e.docnetId,
+      docnetUserId: e.docnetUserId,
+      fullName: e.fullName,
+      shortName: e.shortName,
+      positions: e.positions,
+    }))
+  }
+
+  /** Assigns executors to the stored appeals that name a stored executor but have none yet. Returns how many. */
+  async linkExecutors(): Promise<number> {
+    const remult = new Remult(this.#db)
+    const appeals = await remult.repo(Appeal).find({ where: { executorId: null, docnetExecutorId: { $ne: null } } })
+    if (appeals.length === 0) {
+      return 0
+    }
+
+    const ids = [...new Set(appeals.map((a) => a.docnetExecutorId!))]
+    const executors = new Map(
+      (await remult.repo(Executor).find({ where: { docnetId: { $in: ids } } })).map((e) => [e.docnetId, e.id]),
+    )
+    let linked = 0
+    for (const a of appeals) {
+      const executorId = executors.get(a.docnetExecutorId!)
+      if (executorId !== undefined) {
+        await remult.repo(Appeal).update(a.id, { executorId })
+        linked++
+      }
+    }
+
+    return linked
   }
 
   /** Returns Suplika's executor with this ID's DocNet ID, or undefined when there is none. */

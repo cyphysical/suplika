@@ -15,10 +15,12 @@ import { PostgresDataProvider } from 'remult/postgres'
 import { DocnetClient } from '../docnet/index.js'
 import { AppealsController } from '../shared/AppealsController.js'
 import { CitizensController } from '../shared/CitizensController.js'
+import { ExecutorsController } from '../shared/ExecutorsController.js'
 import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
 import { docnetFetch } from './docnetFetch.js'
 import { CitizenImporter } from './citizenImporter.js'
+import { ExecutorImporter } from './executorImporter.js'
 import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
 import { Scans } from './scans.js'
@@ -48,13 +50,14 @@ async function main(): Promise<void> {
   AppealsController.store = store
   // A search shows at most this many citizens; a longer name narrows it.
   CitizensController.importer = new CitizenImporter(client, store, { limit: 200, log })
+  ExecutorsController.importer = new ExecutorImporter(client, store, { log })
   ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   const scans = new Scans(client, store, log)
 
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
-    controllers: [ImportController, AppealsController, CitizensController],
+    controllers: [ImportController, AppealsController, CitizensController, ExecutorsController],
     routes: scanRoutes(store, scans),
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })

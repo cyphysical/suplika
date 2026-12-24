@@ -1,10 +1,13 @@
+import { DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { IconButton } from '@/components/IconButton'
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
 import { Executor } from '../../shared/Executor'
+import { ExecutorImportDialog } from './ExecutorImportDialog'
 
 const repo = remult.repo(Executor)
 
@@ -28,7 +31,7 @@ const columns: DataTableColumn<Executor>[] = [
 ]
 
 /**
- * The staff members who execute the stored appeals. They come with the appeals imported from DocNet. Roles will later
+ * The staff members who execute appeals, imported from DocNet on their own or with their appeals. Roles will later
  * decide who sees this list.
  */
 export function ExecutorsPage() {
@@ -37,6 +40,8 @@ export function ExecutorsPage() {
   const [search, setSearch] = useState(query)
   const [executors, setExecutors] = useState<Executor[]>()
   const [error, setError] = useState<string>()
+  const [importing, setImporting] = useState(false)
+  const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export function ExecutorsPage() {
     return () => {
       current = false
     }
-  }, [query])
+  }, [query, reloads])
 
   // Search as the user types, a moment after they stop.
   useEffect(() => {
@@ -74,10 +79,17 @@ export function ExecutorsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <IconButton
+            label="Імпорт з DocNet: показати працівників на посадах і вибрати, кого імпортувати"
+            icon={<DownloadIcon />}
+            onClick={() => setImporting(true)}
+          />
         </div>
       </div>
 
       {error && <p className="text-destructive">Не вдалося завантажити виконавців: {error}</p>}
+
+      <ExecutorImportDialog open={importing} onOpenChange={setImporting} onImported={() => setReloads((n) => n + 1)} />
 
       {executors !== undefined && (
         <>
@@ -87,7 +99,7 @@ export function ExecutorsPage() {
             getRowId={(e) => e.id}
             onRowClick={(e) => void navigate(`/executors/${e.id}`)}
             empty={
-              query ? 'Нікого не знайдено.' : 'Виконавців ще немає. Вони з’являться разом з імпортованими зверненнями.'
+              query ? 'Нікого не знайдено.' : 'Виконавців ще немає. Імпортуйте їх з DocNet або разом зі зверненнями.'
             }
           />
           <p className="text-sm text-muted-foreground">Виконавців: {executors.length}</p>
