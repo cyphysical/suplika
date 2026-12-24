@@ -1,5 +1,6 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, type UIMessage } from 'ai'
+import { textRecognized } from '@/assistant/events'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { IconButton } from '@/components/IconButton'
@@ -30,7 +31,27 @@ const suggestions = [
  * The current conversation, kept while the tab is open: closing the panel or changing pages does not end it. The
  * server saves it with every reply, and a new page starts from the latest saved one.
  */
-let current = new Chat<UIMessage>({ transport: assistantTransport })
+let current = newChat()
+/**
+ * A conversation with the server. When a reply recognized a document's text, it tells the page, so an open appeal shows
+ * the new text (see textRecognized).
+ */
+function newChat(id?: string, messages?: UIMessage[]): Chat<UIMessage> {
+  return new Chat<UIMessage>({
+    id,
+    messages,
+    transport: assistantTransport,
+    onFinish: ({ message }) => {
+      for (const p of message.parts) {
+        if (!isToolUIPart(p) || getToolName(p) !== 'recognize_appeal_document' || p.state !== 'output-available')
+          continue
+        const appealId = (p.output as { appealId?: unknown } | undefined)?.appealId
+        if (typeof appealId === 'string') window.dispatchEvent(new CustomEvent(textRecognized, { detail: appealId }))
+      }
+    },
+  })
+}
+
 /** Whether the page has tried to start from the saved conversation; it does so once, not after «Нова розмова». */
 let restored = false
 
@@ -52,7 +73,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       setModel(s.model)
       setStateError(s.error)
       if (!restored && s.chat && current.messages.length === 0) {
-        current = new Chat<UIMessage>({ id: s.chat.id, messages: s.chat.messages, transport: assistantTransport })
+        current = newChat(s.chat.id, s.chat.messages)
         setChat(current)
       }
       restored = true
@@ -62,7 +83,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     }
   }, [])
   const startOver = () => {
-    current = new Chat<UIMessage>({ transport: assistantTransport })
+    current = newChat()
     setChat(current)
   }
   const [input, setInput] = useState('')

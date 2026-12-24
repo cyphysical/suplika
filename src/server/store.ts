@@ -502,9 +502,12 @@ export class Store {
   }
 
   /** Returns the text the given model read from the file with the given MD5, or undefined when it has not read it. */
-  async ocrText(md5: string, model: string): Promise<{ text: string; recognizedAt: Date } | undefined> {
+  async ocrText(
+    md5: string,
+    model: string,
+  ): Promise<{ text: string; recognizedAt: Date; instructions: string | null } | undefined> {
     const found = await new Remult(this.#db).repo(OcrText).findFirst({ md5, model })
-    return found && { text: found.text, recognizedAt: found.recognizedAt }
+    return found && { text: found.text, recognizedAt: found.recognizedAt, instructions: found.instructions }
   }
 
   /** Returns the corrected text of the file with the given MD5, or undefined when nobody corrected it. */
@@ -523,9 +526,17 @@ export class Store {
     await repo.upsert({ where: { md5 }, set: { text, correctedAt: new Date() } })
   }
 
-  /** Saves the text a model read from a file, replacing what that model read before. */
-  async saveOcrText(md5: string, model: string, text: string, recognizedAt: Date): Promise<void> {
-    await new Remult(this.#db).repo(OcrText).upsert({ where: { md5, model }, set: { text, recognizedAt } })
+  /** Saves the text a model read from a file, with the instructions it read by, replacing what it read before. */
+  async saveOcrText(
+    md5: string,
+    model: string,
+    text: string,
+    recognizedAt: Date,
+    instructions: string | null,
+  ): Promise<void> {
+    await new Remult(this.#db)
+      .repo(OcrText)
+      .upsert({ where: { md5, model }, set: { text, recognizedAt, instructions } })
   }
 }
 

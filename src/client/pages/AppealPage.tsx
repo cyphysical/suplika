@@ -6,6 +6,7 @@ import {
   Loader2Icon,
   RotateCcwIcon,
   SaveIcon,
+  ScanTextIcon,
   UserPenIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -26,6 +27,7 @@ import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
 import { EntityLink } from '@/components/EntityLink'
+import { textRecognized } from '@/assistant/events'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import type { Citizen } from '../../shared/Citizen'
@@ -313,25 +315,34 @@ interface DocumentTextResult {
   text: string
   model: string
   recognizedAt: string
+  /** What the person asked the model for; null for the whole text. */
+  instructions: string | null
   correctedAt: string | null
 }
 
 /** Calls the appeal's text route; an error answer's plain text becomes the thrown error's message. */
-async function textRequest(appealId: string, init?: RequestInit): Promise<DocumentTextResult> {
-  const r = await fetch(`/api/appeals/${appealId}/text`, init)
+async function textRequest(appealId: string, path = '', init?: RequestInit): Promise<DocumentTextResult | null> {
+  const r = await fetch(`/api/appeals/${appealId}/text${path}`, init)
   if (!r.ok) throw new Error((await r.text()) || `${r.status} ${r.statusText}`)
-  return (await r.json()) as DocumentTextResult
+  return (await r.json()) as DocumentTextResult | null
 }
 
 /**
- * The text of the appeal's document, as the server's OCR model read it or as someone corrected it, editable to fix what
- * the model misread. The first reading of a document takes a while; after that the server returns the stored text.
+ * The text of the appeal's document, as the OCR model read it or as someone corrected it, editable to fix what the
+ * model misread. Nothing is read until someone asks, here or in the chat, optionally saying what to focus on or what
+ * form to give; reading again replaces the text.
  */
 function DocumentText({ appealId }: { appealId: string }) {
-  const [result, setResult] = useState<DocumentTextResult | { error: string }>()
+  // null: not read yet.
+  const [result, setResult] = useState<DocumentTextResult | null | { error: string }>()
   // The text being edited; undefined until loaded.
   const [draft, setDraft] = useState<string>()
   const [saving, setSaving] = useState(false)
+  const [reading, setReading] = useState(false)
+  // Whether the form to read again is open over the text.
+  const [rereading, setRereading] = useState(false)
+  const [instructions, setInstructions] = useState('')
+  const [loads, setLoads] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -339,24 +350,36 @@ function DocumentText({ appealId }: { appealId: string }) {
       .then((t) => {
         if (!current) return
         setResult(t)
-        setDraft(t.text)
+        setDraft(t?.text)
       })
       .catch((err: unknown) => current && setResult({ error: errorText(err) }))
     return () => {
       current = false
     }
-  }, [appealId])
+  }, [appealId, loads])
+
+  // The chat may read the document too; show its reading, unless it would throw away unsaved edits.
+  const unsaved = result != null && !('error' in result) && draft !== result.text
+  useEffect(() => {
+    const onRecognized = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== appealId) return
+      if (unsaved) toast.info('Асистент розпізнав текст заново; збережіть або скасуйте зміни, щоб його побачити')
+      else setLoads((n) => n + 1)
+    }
+    window.addEventListener(textRecognized, onRecognized)
+    return () => window.removeEventListener(textRecognized, onRecognized)
+  }, [appealId, unsaved])
 
   const save = async (text: string | null) => {
     setSaving(true)
     try {
-      const t = await textRequest(appealId, {
+      const t = await textRequest(appealId, '', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
       })
       setResult(t)
-      setDraft(t.text)
+      setDraft(t?.text)
       toast.success(text === null ? 'Повернуто розпізнаний текст' : 'Текст збережено')
     } catch (err) {
       toast.error(`Не вдалося зберегти текст: ${errorText(err)}`)
@@ -365,23 +388,75 @@ function DocumentText({ appealId }: { appealId: string }) {
     }
   }
 
-  if (result === undefined) {
-    return (
-      <p className="flex h-[80vh] items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
-        <Loader2Icon className="size-4 animate-spin" /> Розпізнаю текст документа; перший раз це може тривати до
-        хвилини…
-      </p>
-    )
+  const recognize = async () => {
+    setReading(true)
+    try {
+      const t = await textRequest(appealId, '/recognize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instructions: instructions.trim() || undefined, replace: true }),
+      })
+      setResult(t)
+      setDraft(t?.text)
+      setRereading(false)
+      toast.success('Текст розпізнано')
+    } catch (err) {
+      toast.error(`Не вдалося розпізнати: ${errorText(err)}`)
+    } finally {
+      setReading(false)
+    }
   }
-  if ('error' in result) {
+
+  const frame = 'flex h-[80vh] flex-col items-center justify-center gap-4 rounded-lg border p-6 text-sm'
+  if (result === undefined) return <div className={frame} />
+  if (result !== null && 'error' in result) {
+    return <p className={cn(frame, 'text-destructive')}>Не вдалося отримати текст: {result.error}</p>
+  }
+
+  const corrected = result?.correctedAt != null
+  const form = (
+    <div className="w-full max-w-md space-y-3">
+      <Textarea
+        aria-label="Вказівки для розпізнавання"
+        placeholder="Необов’язково: на чому зосередитися або в якій формі видати текст. Напр.: «лише адреса й показники лічильника, таблицею»"
+        className="min-h-20 bg-card"
+        value={instructions}
+        disabled={reading}
+        onChange={(e) => setInstructions(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !reading) void recognize()
+        }}
+      />
+      {corrected && (
+        <p className="text-xs text-muted-foreground">Виправлення, зроблені в Супліці, буде замінено новим текстом.</p>
+      )}
+      <div className="flex justify-end gap-2">
+        {result && (
+          <Button variant="ghost" size="sm" disabled={reading} onClick={() => setRereading(false)}>
+            Скасувати
+          </Button>
+        )}
+        <Button size="sm" disabled={reading} onClick={() => void recognize()}>
+          {reading ? <Loader2Icon className="animate-spin" /> : <ScanTextIcon />}
+          {reading ? 'Розпізнаю… до хвилини' : 'Розпізнати'}
+        </Button>
+      </div>
+    </div>
+  )
+
+  if (result === null || rereading) {
     return (
-      <p className="flex h-[80vh] items-center justify-center rounded-lg border p-4 text-sm text-destructive">
-        Не вдалося отримати текст: {result.error}
-      </p>
+      <div className={frame}>
+        <p className="text-muted-foreground">
+          {result === null
+            ? 'Текст документа ще не розпізнано.'
+            : 'Розпізнати документ заново: новий текст замінить поточний.'}
+        </p>
+        {form}
+      </div>
     )
   }
 
-  const changed = draft !== result.text
   return (
     <div className="flex h-[80vh] flex-col gap-2">
       <Textarea
@@ -392,13 +467,13 @@ function DocumentText({ appealId }: { appealId: string }) {
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 's') {
             e.preventDefault()
-            if (changed && !saving) void save(draft ?? '')
+            if (unsaved && !saving) void save(draft ?? '')
           }
         }}
         disabled={saving}
       />
       {/* Unsaved changes bring up the save bar; without them, a reminder to check the text against the scan. */}
-      {changed ? (
+      {unsaved ? (
         <div className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
           <p className="mr-auto text-sm">Є незбережені зміни</p>
           <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(result.text)}>
@@ -414,6 +489,7 @@ function DocumentText({ appealId }: { appealId: string }) {
         <div className="flex items-center gap-2 py-1">
           <p className="mr-auto text-xs text-muted-foreground">
             Розпізнано моделлю {result.model} {formatDateTime(new Date(result.recognizedAt))}
+            {result.instructions && ` за вказівками «${result.instructions}»`}
             {result.correctedAt && `, виправлено в Супліці ${formatDateTime(new Date(result.correctedAt))}`}. Текст може
             містити помилки розпізнавання: звіряйте зі сканом і виправляйте тут.
           </p>
@@ -427,6 +503,17 @@ function DocumentText({ appealId }: { appealId: string }) {
               onClick={() => void save(null)}
             />
           )}
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            label="Розпізнати заново, за потреби з вказівками"
+            icon={<ScanTextIcon />}
+            disabled={saving}
+            onClick={() => {
+              setInstructions(result.instructions ?? '')
+              setRereading(true)
+            }}
+          />
         </div>
       )}
     </div>

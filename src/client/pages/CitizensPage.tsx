@@ -1,4 +1,4 @@
-import { DownloadIcon } from 'lucide-react'
+import { RefreshCwIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
@@ -168,7 +168,7 @@ export function CitizensPage() {
         actions={
           <IconButton
             label="Імпорт з DocNet: знайти громадян за ПІБ і вибрати, кого імпортувати"
-            icon={<DownloadIcon />}
+            icon={<RefreshCwIcon />}
             onClick={() => setImporting(true)}
           />
         }

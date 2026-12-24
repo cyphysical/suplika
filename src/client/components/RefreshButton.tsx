@@ -1,13 +1,14 @@
-import { DownloadIcon } from 'lucide-react'
+import { RefreshCwIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
+import { cn } from '@/lib/utils'
 import { errorText } from '@/errors'
 import { ImportController } from '../../shared/ImportController'
 
 /**
- * Reads appeals from DocNet again, with their resolutions, whatever their modification time: a down arrow, as for
- * every read from DocNet. It only changes Suplika.
+ * Reads appeals from DocNet again, with their resolutions, whatever their modification time: the refresh arrows, as
+ * for every read from DocNet. It only changes Suplika.
  */
 export function RefreshButton({
   appealIds,
@@ -41,7 +42,7 @@ export function RefreshButton({
     <IconButton
       variant={variant}
       label={label}
-      icon={<DownloadIcon />}
+      icon={<RefreshCwIcon className={cn(busy && 'animate-spin')} />}
       disabled={busy}
       onClick={() => void refresh()}
     />
@@ -50,7 +51,7 @@ export function RefreshButton({
 
 /**
  * The DocNet button of a table of appeals: with rows selected it reads them from DocNet again; with none, it opens the
- * import of new appeals. One down arrow for both, as both read from DocNet; the tooltip says which it will do.
+ * import of new appeals. The refresh arrows for both, as both read from DocNet; the tooltip says which it will do.
  */
 export function AppealsDocnetButton({
   selected,
@@ -74,5 +75,5 @@ export function AppealsDocnetButton({
     )
   }
 
-  return <IconButton label={importLabel} icon={<DownloadIcon />} onClick={onImport} />
+  return <IconButton label={importLabel} icon={<RefreshCwIcon />} onClick={onImport} />
 }

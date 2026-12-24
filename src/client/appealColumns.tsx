@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
 import { EntityLink } from '@/components/EntityLink'
 import { ResolutionsCell } from '@/resolutions'
+import { FilterHeader } from '@/components/ColumnFilter'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import type { Appeal } from '../shared/Appeal'
 
@@ -46,14 +47,25 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
   },
   {
     id: 'state',
-    header: 'Стан',
+    header: () => <FilterHeader column="state" title="Стан" />,
     cell: ({ row }) => <Badge variant="secondary">{stateName(row.original.state)}</Badge>,
+    meta: { title: 'Стан' },
   },
-  { id: 'resolutions', header: 'Резолюції', cell: ({ row }) => <ResolutionsCell appeal={row.original} /> },
-  { id: 'appealType', header: 'Тип', cell: ({ row }) => row.original.appealType ?? '' },
+  {
+    id: 'resolutions',
+    header: () => <FilterHeader column="resolutions" title="Резолюції" />,
+    cell: ({ row }) => <ResolutionsCell appeal={row.original} />,
+    meta: { title: 'Резолюції' },
+  },
+  {
+    id: 'appealType',
+    header: () => <FilterHeader column="appealType" title="Тип" />,
+    cell: ({ row }) => row.original.appealType ?? '',
+    meta: { title: 'Тип' },
+  },
   {
     id: 'executor',
-    header: 'Виконавець',
+    header: () => <FilterHeader column="executor" title="Виконавець" />,
     // The person's avatar, named in its tooltip; a position without a person, as DocNet captions it.
     cell: ({ row }) =>
       row.original.executorId ? (
@@ -63,7 +75,7 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
           {row.original.executor ?? ''}
         </span>
       ),
-    meta: { className: 'max-w-56 truncate' },
+    meta: { className: 'max-w-56 truncate', title: 'Виконавець' },
   },
   {
     id: 'executionTerm',

@@ -91,11 +91,10 @@ export function EntityTable<T extends RowData>({
   const allColumns = useMemo(() => [selectionColumn(rowLabel), ...columns], [rowLabel, columns])
   const columnChoices = useMemo(
     () =>
-      columns.flatMap((c) =>
-        c.enableHiding === false || c.id === undefined || typeof c.header !== 'string'
-          ? []
-          : [{ id: c.id, title: c.header }],
-      ),
+      columns.flatMap((c) => {
+        const title = c.meta?.title ?? (typeof c.header === 'string' ? c.header : undefined)
+        return c.enableHiding === false || c.id === undefined || title === undefined ? [] : [{ id: c.id, title }]
+      }),
     [columns],
   )
 

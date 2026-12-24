@@ -48,6 +48,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   imported); only a unit without a person keeps DocNet's caption.
 - **Deleting in Suplika never touches DocNet** and only unlinks references: appeals keep the executor's name, and the
   next import links them back.
+- **Documents are read only when someone asks,** on the appeal page or in the chat, optionally with instructions (a part
+  to focus on, a form to give); the reading and its instructions are stored, and reading again replaces it. The
+  assistant may not replace a person's correction; the page asks first.
 - **OCR output and human corrections are stored apart** (per scan and model; per scan), so a correction survives a new
   reading.
 
@@ -57,10 +60,14 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   row selection, deletion with a confirmation, and actions on the selected rows. Import dialogs list DocNet's records
   and use the plain table.
 - **Search and filters run on the server** and live in the address (`?q=`), since lists will be large.
+- **Column filters sit in the column headers:** a funnel opens the column's values with counts, empty values included
+  (such as appeals without an executor); a filled funnel marks a filtered column.
 - **Small icon buttons with tooltips,** no long labels.
 - **People appear as avatars:** initials on a colour fixed per person (no photos), the full name in a tooltip, a click
   opening their page; with the name beside it where there is room.
-- **Direction is explicit:** «з DocNet» and a down arrow read; «в DocNet» and an up arrow write. No «синхронізувати».
+- **Direction is explicit in words:** «з DocNet» reads, «в DocNet» writes; no «синхронізувати». Toolbar buttons that
+  read from DocNet show the refresh arrows (an up arrow will mark writes); the button importing ticked rows, a down
+  arrow.
 - **One DocNet button on a table of appeals:** with nothing selected it imports new appeals; with rows selected it
   refreshes them from DocNet.
 - **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the

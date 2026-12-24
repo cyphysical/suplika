@@ -12,7 +12,10 @@ export interface OcrInput {
  */
 export interface Ocr {
   readonly model: string
-  recognize(doc: OcrInput, signal?: AbortSignal): Promise<string>
+  /**
+   * Reads the whole text, or with instructions, what a person asks for: a part to focus on, or a form to give it in.
+   */
+  recognize(doc: OcrInput, options?: { instructions?: string; signal?: AbortSignal }): Promise<string>
 }
 
 const instructions = `Розпізнай увесь текст документа, сторінку за сторінкою, як він написаний: мовою оригіналу, без перекладу, без пояснень і без власних коментарів.
@@ -28,7 +31,7 @@ const instructions = `Розпізнай увесь текст документ�
 export function modelOcr(model: LanguageModel, name: string): Ocr {
   return {
     model: name,
-    async recognize(doc, signal) {
+    async recognize(doc, { instructions: asked, signal } = {}) {
       const { text } = await generateText({
         model,
         messages: [
@@ -36,7 +39,12 @@ export function modelOcr(model: LanguageModel, name: string): Ocr {
             role: 'user',
             content: [
               { type: 'file', data: doc.content, mediaType: doc.contentType },
-              { type: 'text', text: instructions },
+              {
+                type: 'text',
+                text: asked
+                  ? `${instructions}\n\nДодаткові вказівки користувача, які мають перевагу над наведеними вище:\n${asked}`
+                  : instructions,
+              },
             ],
           },
         ],

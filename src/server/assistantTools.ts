@@ -3,7 +3,7 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
-import { AppealTextError, type AppealTexts } from './appealTexts.js'
+import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
 
 /** The most rows one tool call returns, so a reply stays small enough for the model. */
 const maxRows = 50
@@ -229,7 +229,7 @@ export function assistantTools(db: DataProvider, texts: AppealTexts | undefined)
     ...(texts && {
       read_appeal_document: tool({
         description:
-          'Прочитати текст основного документа звернення (скану) за ID звернення в Супліці. Перше читання розпізнає скан і може тривати до хвилини; далі текст береться збереженим.',
+          'Прочитати збережений текст основного документа звернення (скану) за ID звернення в Супліці. Нічого не розпізнає: якщо тексту ще немає, повертає recognized: false.',
         inputSchema: jsonSchema<{ id: string }>({
           type: 'object',
           properties: { id: { type: 'string', description: 'ID звернення в Супліці' } },
@@ -239,12 +239,29 @@ export function assistantTools(db: DataProvider, texts: AppealTexts | undefined)
         execute: async ({ id }) => {
           try {
             const t = await texts.text(id)
-            const limit = 30_000
-            return {
-              text: t.text.length > limit ? `${t.text.slice(0, limit)}\n[… текст обрізано]` : t.text,
-              model: t.model,
-              correctedByPerson: t.correctedAt !== null,
-            }
+            return t === null ? { recognized: false } : documentText(t)
+          } catch (err) {
+            if (err instanceof AppealTextError) return { error: err.message }
+            throw err
+          }
+        },
+      }),
+
+      recognize_appeal_document: tool({
+        description:
+          'Розпізнати основний документ звернення моделлю OCR і зберегти текст у Супліці замість попереднього. Викликай, лише коли користувач просить розпізнати документ або коли тексту ще немає, а він потрібен для відповіді. instructions — необов’язкові вказівки від користувача: на якій частині зосередитися або в якій формі видати текст (наприклад, «лише показники лічильника таблицею»). Триває до хвилини. Текст, виправлений людиною, не замінює.',
+        inputSchema: jsonSchema<{ id: string; instructions?: string }>({
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'ID звернення в Супліці' },
+            instructions: { type: 'string', description: 'Вказівки для розпізнавання, словами користувача' },
+          },
+          required: ['id'],
+          additionalProperties: false,
+        }),
+        execute: async ({ id, instructions }) => {
+          try {
+            return { appealId: id, ...documentText(await texts.recognize(id, instructions, false)) }
           } catch (err) {
             if (err instanceof AppealTextError) return { error: err.message }
             throw err
@@ -272,5 +289,16 @@ export function assistantTools(db: DataProvider, texts: AppealTexts | undefined)
         }
       },
     }),
+  }
+}
+
+/** A document's text for the model, cut to a size it reads well. */
+function documentText(t: AppealText) {
+  const limit = 30_000
+  return {
+    text: t.text.length > limit ? `${t.text.slice(0, limit)}\n[… текст обрізано]` : t.text,
+    model: t.model,
+    instructions: t.instructions,
+    correctedByPerson: t.correctedAt !== null,
   }
 }

@@ -58,6 +58,8 @@ declare module '@tanstack/table-core' {
   > {
     /** Classes for the column's header and cells. */
     className?: string
+    /** The column's name where its header is not plain text, such as a header with a filter. */
+    title?: string
   }
 }
 /* eslint-enable @typescript-eslint/no-unused-vars */
