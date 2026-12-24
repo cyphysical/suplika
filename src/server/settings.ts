@@ -14,7 +14,7 @@ export interface Settings {
 }
 
 /** The assistant's model when SUPLIKA_ASSISTANT_MODEL is not set. */
-export const defaultAssistantModel = 'gemini-3.5-flash'
+export const defaultAssistantModel = 'gemini-3.5-flash-lite'
 
 /** Reads the settings from env, or throws an error naming every missing or invalid one. */
 export function readSettings(env: Record<string, string | undefined>): Settings {

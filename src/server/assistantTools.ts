@@ -1,0 +1,248 @@
+import { jsonSchema, tool, type ToolSet } from 'ai'
+import { Remult, type DataProvider, type EntityFilter } from 'remult'
+import { Appeal } from '../shared/Appeal.js'
+import { Citizen } from '../shared/Citizen.js'
+import { Executor } from '../shared/Executor.js'
+
+/** The most rows one tool call returns, so a reply stays small enough for the model. */
+const maxRows = 50
+
+const limitSchema = {
+  type: 'integer',
+  minimum: 1,
+  maximum: maxRows,
+  description: `Скільки найбільше повернути, до ${maxRows}; типово 20`,
+} as const
+
+const rows = (limit: number | undefined) => Math.min(Math.max(limit ?? 20, 1), maxRows)
+
+/** The day part of a date, as YYYY-MM-DD, or null. */
+const day = (d: Date | null) => (d === null ? null : d.toISOString().slice(0, 10))
+
+/** An appeal as the model sees it: Suplika's IDs, so it can open the citizen or executor, and readable fields. */
+function appealView(a: Appeal) {
+  return {
+    id: a.id,
+    regNumber: a.regNumber,
+    regDate: day(a.regDate),
+    state: a.state,
+    type: a.appealType,
+    citizenId: a.citizenId,
+    citizen: a.citizenName,
+    executorId: a.executorId,
+    executor: a.executor,
+    executionTerm: a.executionTerm,
+    modifiedInDocNet: a.modifiedAt.toISOString(),
+    hasScan: a.scanStored,
+  }
+}
+
+function citizenView(c: Citizen) {
+  return {
+    id: c.id,
+    fullName: c.fullName,
+    birthDate: c.birthDate,
+    gender: c.gender,
+    address: c.address,
+    region: c.region,
+    district: c.district,
+    locality: c.locality,
+    phones: c.phones,
+    emails: c.emails,
+    appealCount: c.appealCount,
+  }
+}
+
+function executorView(e: Executor) {
+  return { id: e.id, fullName: e.fullName, positions: e.positions, appealCount: e.appealCount }
+}
+
+/**
+ * The assistant's tools: read-only queries over Suplika's database, run on the server. They change nothing; imports,
+ * assignments and deletions stay in the interface.
+ */
+export function assistantTools(db: DataProvider): ToolSet {
+  const remult = new Remult(db)
+  const appeals = remult.repo(Appeal)
+  const citizens = remult.repo(Citizen)
+  const executors = remult.repo(Executor)
+
+  return {
+    search_appeals: tool({
+      description:
+        'Знайти звернення в Супліці. Усі умови необовʼязкові й поєднуються через «і». Повертає найновіші за зміною в DocNet спершу, і скільки всього знайдено.',
+      inputSchema: jsonSchema<{
+        regNumber?: string
+        state?: string
+        type?: string
+        citizenId?: string
+        executorId?: string
+        registeredFrom?: string
+        registeredTo?: string
+        limit?: number
+      }>({
+        type: 'object',
+        properties: {
+          regNumber: { type: 'string', description: 'Частина реєстраційного номера' },
+          state: { type: 'string', description: 'Частина назви стану, як-от «На виконанні»' },
+          type: { type: 'string', description: 'Частина типу звернення' },
+          citizenId: { type: 'string', description: 'ID громадянина в Супліці' },
+          executorId: { type: 'string', description: 'ID виконавця в Супліці' },
+          registeredFrom: { type: 'string', description: 'Зареєстровані від цієї дати, YYYY-MM-DD' },
+          registeredTo: { type: 'string', description: 'Зареєстровані до цієї дати включно, YYYY-MM-DD' },
+          limit: limitSchema,
+        },
+        additionalProperties: false,
+      }),
+      execute: async (q) => {
+        const where: EntityFilter<Appeal> = {}
+        if (q.regNumber) where.regNumber = { $contains: q.regNumber }
+        if (q.state) where.state = { $contains: q.state }
+        if (q.type) where.appealType = { $contains: q.type }
+        if (q.citizenId) where.citizenId = q.citizenId
+        if (q.executorId) where.executorId = q.executorId
+        if (q.registeredFrom || q.registeredTo) {
+          where.regDate = {
+            ...(q.registeredFrom ? { $gte: new Date(`${q.registeredFrom}T00:00:00Z`) } : {}),
+            ...(q.registeredTo ? { $lte: new Date(`${q.registeredTo}T23:59:59Z`) } : {}),
+          }
+        }
+        const [found, total] = await Promise.all([appeals.find({ where, limit: rows(q.limit) }), appeals.count(where)])
+        return { total, appeals: found.map(appealView) }
+      },
+    }),
+
+    get_appeal: tool({
+      description: 'Показати одне звернення за ID у Супліці або за точним реєстраційним номером.',
+      inputSchema: jsonSchema<{ id?: string; regNumber?: string }>({
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'ID звернення в Супліці' },
+          regNumber: { type: 'string', description: 'Точний реєстраційний номер' },
+        },
+        additionalProperties: false,
+      }),
+      execute: async ({ id, regNumber }) => {
+        if (!id && !regNumber) return { error: 'Потрібен id або regNumber' }
+        const found = await appeals.find({ where: id ? { id } : { regNumber }, limit: 5 })
+        if (found.length === 0) return { error: 'Звернення не знайдено' }
+        return { appeals: found.map(appealView) }
+      },
+    }),
+
+    search_citizens: tool({
+      description:
+        'Знайти громадян у Супліці. query шукає в ПІБ, адресі, телефонах і email. Повертає і скільки всього знайдено.',
+      inputSchema: jsonSchema<{
+        query?: string
+        gender?: 'M' | 'F'
+        region?: string
+        locality?: string
+        limit?: number
+      }>({
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Частина ПІБ, адреси, телефону або email' },
+          gender: { type: 'string', enum: ['M', 'F'], description: 'Стать: M — чоловіча, F — жіноча' },
+          region: { type: 'string', description: 'Частина назви області' },
+          locality: { type: 'string', description: 'Частина назви населеного пункту' },
+          limit: limitSchema,
+        },
+        additionalProperties: false,
+      }),
+      execute: async (q) => {
+        const where: EntityFilter<Citizen> = {}
+        if (q.query) {
+          where.$or = [
+            { fullName: { $contains: q.query } },
+            { address: { $contains: q.query } },
+            { phones: { $contains: q.query } },
+            { emails: { $contains: q.query } },
+          ]
+        }
+        if (q.gender) where.gender = q.gender
+        if (q.region) where.region = { $contains: q.region }
+        if (q.locality) where.locality = { $contains: q.locality }
+        const [found, total] = await Promise.all([
+          citizens.find({ where, limit: rows(q.limit) }),
+          citizens.count(where),
+        ])
+        return { total, citizens: found.map(citizenView) }
+      },
+    }),
+
+    get_citizen: tool({
+      description: 'Показати громадянина за ID у Супліці разом з його зверненнями.',
+      inputSchema: jsonSchema<{ id: string }>({
+        type: 'object',
+        properties: { id: { type: 'string', description: 'ID громадянина в Супліці' } },
+        required: ['id'],
+        additionalProperties: false,
+      }),
+      execute: async ({ id }) => {
+        const c = await citizens.findId(id)
+        if (!c) return { error: 'Громадянина не знайдено' }
+        const own = await appeals.find({ where: { citizenId: id }, limit: maxRows })
+        return { citizen: citizenView(c), appeals: own.map(appealView) }
+      },
+    }),
+
+    search_executors: tool({
+      description: 'Знайти виконавців (працівників) у Супліці за частиною ПІБ або посади.',
+      inputSchema: jsonSchema<{ query?: string; limit?: number }>({
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Частина ПІБ або посади' },
+          limit: limitSchema,
+        },
+        additionalProperties: false,
+      }),
+      execute: async (q) => {
+        const where: EntityFilter<Executor> = q.query
+          ? { $or: [{ fullName: { $contains: q.query } }, { positions: { $contains: q.query } }] }
+          : {}
+        const [found, total] = await Promise.all([
+          executors.find({ where, limit: rows(q.limit) }),
+          executors.count(where),
+        ])
+        return { total, executors: found.map(executorView) }
+      },
+    }),
+
+    get_executor: tool({
+      description: 'Показати виконавця за ID у Супліці разом зі зверненнями, які він виконує.',
+      inputSchema: jsonSchema<{ id: string }>({
+        type: 'object',
+        properties: { id: { type: 'string', description: 'ID виконавця в Супліці' } },
+        required: ['id'],
+        additionalProperties: false,
+      }),
+      execute: async ({ id }) => {
+        const e = await executors.findId(id)
+        if (!e) return { error: 'Виконавця не знайдено' }
+        const own = await appeals.find({ where: { executorId: id }, limit: maxRows })
+        return { executor: executorView(e), appeals: own.map(appealView) }
+      },
+    }),
+
+    appeal_totals: tool({
+      description:
+        'Підсумки по зверненнях у Супліці: скільки всього, і скільки за кожним станом, типом і виконавцем (до 20 виконавців з найбільшою кількістю).',
+      inputSchema: jsonSchema<Record<string, never>>({ type: 'object', properties: {}, additionalProperties: false }),
+      execute: async () => {
+        const [total, byState, byType, byExecutor] = await Promise.all([
+          appeals.count(),
+          appeals.groupBy({ group: ['state'], orderBy: { $count: 'desc' } }),
+          appeals.groupBy({ group: ['appealType'], orderBy: { $count: 'desc' } }),
+          appeals.groupBy({ group: ['executor'], orderBy: { $count: 'desc' }, limit: 20 }),
+        ])
+        return {
+          total,
+          byState: byState.map((g) => ({ state: g.state, count: g.$count })),
+          byType: byType.map((g) => ({ type: g.appealType, count: g.$count })),
+          byExecutor: byExecutor.map((g) => ({ executor: g.executor, count: g.$count })),
+        }
+      },
+    }),
+  }
+}

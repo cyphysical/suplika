@@ -1,5 +1,5 @@
 import { Chat, useChat } from '@ai-sdk/react'
-import type { UIMessage } from 'ai'
+import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { IconButton } from '@/components/IconButton'
@@ -20,10 +20,10 @@ import { plannedTools, type ToolName } from './tools'
 
 /** Requests to start from, shown in an empty chat. */
 const suggestions = [
-  'Покажи звернення, імпортовані за останній тиждень',
-  'Які звернення з DocNet ще не імпортовано за місяць?',
-  'Знайди всі звернення громадянина за прізвищем',
-  'Признач зверненню іншого громадянина',
+  'Скільки звернень у Супліці за кожним станом?',
+  'Які звернення зареєстровано за останній тиждень?',
+  'Знайди громадянина за прізвищем і покажи його звернення',
+  'У якого виконавця найбільше звернень?',
 ]
 
 /**
@@ -228,7 +228,19 @@ function ChatMessage({ message }: { message: UIMessage }) {
     <Message>
       <MessageContent>
         {message.parts.map((p, i) => {
-          if (p.type === 'dynamic-tool') return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} />
+          if (p.type === 'dynamic-tool')
+            return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} preview />
+          if (isToolUIPart(p))
+            return (
+              <ToolCall
+                key={i}
+                name={getToolName(p)}
+                input={p.input}
+                state={p.state}
+                output={p.state === 'output-available' ? p.output : undefined}
+                errorText={p.state === 'output-error' ? p.errorText : undefined}
+              />
+            )
           if (p.type === 'text') return <Text key={i} text={p.text} />
           return null
         })}
@@ -237,21 +249,48 @@ function ChatMessage({ message }: { message: UIMessage }) {
   )
 }
 
-/** A call of one of Suplika's tools, with its arguments. */
-function ToolCall({ name, input, state }: { name: string; input: unknown; state: string }) {
+/**
+ * A call of one of Suplika's tools, with its arguments and, once it ran, its result. A preview's call was only guessed
+ * and never ran.
+ */
+function ToolCall({
+  name,
+  input,
+  state,
+  output,
+  errorText,
+  preview = false,
+}: {
+  name: string
+  input: unknown
+  state: string
+  output?: unknown
+  errorText?: string
+  preview?: boolean
+}) {
   const description = Object.hasOwn(plannedTools, name) ? plannedTools[name as ToolName] : undefined
+  const status =
+    state === 'output-error'
+      ? 'помилка'
+      : state === 'output-available'
+        ? preview
+          ? 'не виконано'
+          : 'виконано'
+        : 'виклик…'
   return (
     <details className="rounded-lg border text-xs">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
         <WrenchIcon className="size-3.5 text-muted-foreground" />
         <span className="font-mono">{name}</span>
-        <span className="ml-auto text-muted-foreground">
-          {state === 'output-available' ? 'не виконано' : state === 'output-error' ? 'помилка' : 'виклик…'}
-        </span>
+        <span className="ml-auto text-muted-foreground">{status}</span>
       </summary>
       <div className="space-y-2 border-t px-3 py-2">
         {description && <p className="text-muted-foreground">{description}</p>}
         <pre className="overflow-x-auto rounded bg-muted p-2">{JSON.stringify(input, null, 2)}</pre>
+        {output !== undefined && (
+          <pre className="max-h-60 overflow-auto rounded bg-muted p-2">{JSON.stringify(output, null, 2)}</pre>
+        )}
+        {errorText && <p className="text-destructive">{errorText}</p>}
       </div>
     </details>
   )

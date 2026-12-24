@@ -1,8 +1,12 @@
 /**
- * The actions the assistant is meant to call, through a local MCP server that forwards them to Suplika's server. Only
- * the names and descriptions exist so far: the chat shows them while no model is connected.
+ * The assistant's tools by name, described for the chat. The server's model has the read-only ones (assistantTools.ts);
+ * the others are planned, and only the previews, shown when no model is connected, name them.
  */
 export const plannedTools = {
+  get_citizen: 'Показати громадянина та його звернення',
+  search_executors: 'Знайти виконавців у Супліці за ПІБ або посадою',
+  get_executor: 'Показати виконавця та його звернення',
+  appeal_totals: 'Підсумки по зверненнях: за станом, типом і виконавцем',
   search_appeals: 'Знайти звернення в Супліці за номером, станом, типом, виконавцем або громадянином',
   get_appeal: 'Показати звернення: метадані, громадянина, скан',
   list_docnet_appeals: 'Отримати з DocNet звернення, змінені за період, з позначкою, які вже імпортовано',

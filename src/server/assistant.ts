@@ -1,5 +1,5 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { convertToModelMessages, streamText, type UIMessage } from 'ai'
+import { convertToModelMessages, stepCountIs, streamText, type ToolSet, type UIMessage } from 'ai'
 import express from 'express'
 import { errorMessage } from './errors.js'
 
@@ -16,21 +16,24 @@ export interface AssistantStore {
 }
 
 /**
- * Instructions for the model. It has no tools and no access to Suplika's data yet: during development, real appeals
- * and citizens' data are not sent to external models (README, «Персональні дані»).
+ * Instructions for the model. Its tools read Suplika's database, which holds test data during development: the team
+ * decided it may be sent to the model (design.md, Assistant).
  */
-const system = `Ти — асистент Супліки, застосунку, у якому відділ роботи зі зверненнями громадян опрацьовує звернення з Megapolis.DocNet: імпортує звернення, громадян і виконавців, переглядає скани, призначає зверненням громадян.
+function system(today: string): string {
+  return `Ти — асистент Супліки, застосунку, у якому відділ роботи зі зверненнями громадян опрацьовує звернення з Megapolis.DocNet: імпортує звернення, громадян і виконавців, переглядає скани, призначає зверненням громадян.
+Сьогодні ${today}.
 Відповідай українською, коротко й по суті.
-Поки що ти не маєш доступу до даних Супліки й не можеш виконувати дії в ній: інструменти (пошук і імпорт звернень, пошук громадян, призначення громадянина) з'являться пізніше. Якщо просять щось знайти чи змінити, поясни, яку дію виконав би, і що зараз її треба зробити в інтерфейсі.
-Не проси й не повторюй персональних даних громадян: ПІБ, адрес, телефонів, змісту звернень.`
+Ти маєш інструменти для читання бази Супліки: пошук і перегляд звернень, громадян і виконавців, підсумки по зверненнях. Щоб відповісти про дані, викликай їх, а не вгадуй; якщо нічого не знайдено, так і скажи. Називай звернення за реєстраційним номером, а людей за ПІБ.
+Змінювати дані ти не можеш: імпорт із DocNet, призначення громадянина й видалення поки робляться в інтерфейсі. Якщо просять щось змінити, поясни, де це зробити.`
+}
 
 /**
- * The parts the model is shown. Tool calls are left out: the model has no tools, and the ones in a conversation are
- * the previews' guesses, which Gemini would reject without the signature it gives its own calls.
+ * The parts the model is shown. The previews' guessed tool calls (dynamic-tool parts) are left out: the model never
+ * made them, and Gemini rejects calls without the signature it gives its own.
  */
 function forModel(messages: UIMessage[]): UIMessage[] {
   return messages
-    .map((m) => ({ ...m, parts: m.parts.filter((p) => p.type !== 'dynamic-tool' && !p.type.startsWith('tool-')) }))
+    .map((m) => ({ ...m, parts: m.parts.filter((p) => p.type !== 'dynamic-tool') }))
     .filter((m) => m.parts.length > 0)
 }
 
@@ -39,13 +42,14 @@ function forModel(messages: UIMessage[]): UIMessage[] {
  *
  *   - GET /assistant says which model answers, or none, and gives the latest conversation, so the chat survives a
  *     reload.
- *   - POST /assistant streams the model's reply to a conversation in the AI SDK's UI message stream format, which
+ *   - POST /assistant streams the model's reply to a conversation, calling the given tools as it needs, in the AI SDK's UI message stream format, which
  *     useChat reads, and saves the conversation with the reply once it is complete. Without config, it answers 503
  *     and the chat keeps its previews, which are not saved.
  */
 export function assistantRoutes(
   config: AssistantConfig | undefined,
   store: AssistantStore,
+  tools: ToolSet,
   log: (message: string) => void,
 ): express.Router {
   const router = express.Router()
@@ -78,7 +82,9 @@ export function assistantRoutes(
       await store.saveAssistantChat(id, messages)
       const result = streamText({
         model: google(config.model),
-        system,
+        system: system(new Date().toISOString().slice(0, 10)),
+        tools,
+        stopWhen: stepCountIs(8),
         messages: await convertToModelMessages(forModel(messages)),
         abortSignal: AbortSignal.timeout(120_000),
         onError: ({ error }) => log(`assistant: ${errorMessage(error)}`),
