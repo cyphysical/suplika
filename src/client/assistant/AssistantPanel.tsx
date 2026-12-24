@@ -122,13 +122,12 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      {model !== undefined && (
+      {/* Only when something is off: the server failed, or no model is set up and the preview answers. */}
+      {(stateError || model === null) && (
         <p className="mx-3 mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
           {stateError
             ? `Асистент недоступний: ${stateError}. Поки що відповідає попередній перегляд; оновіть сторінку, щоб спробувати знову.`
-            : model === null
-              ? 'Попередній перегляд: модель не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.'
-              : `Модель: ${model}. Даних Супліки асистент поки не бачить і дій у ній не виконує; не вводьте персональних даних громадян.`}
+            : 'Попередній перегляд: модель не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.'}
         </p>
       )}
 
