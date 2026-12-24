@@ -1,9 +1,10 @@
 import { Remult, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
+import { Citizen } from '../shared/Citizen.js'
 import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
-export const entities = [Appeal, StoredFile]
+export const entities = [Appeal, Citizen, StoredFile]
 
 /** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
@@ -17,6 +18,19 @@ export interface AppealRecord {
   executor: string | null
   /** YYYY-MM-DD. */
   executionTerm: string | null
+  /** The DocNet ID of the citizen DocNet links the appeal to. */
+  docnetCitizenId: number | null
+}
+
+/** A citizen as imports save it: DocNet's ID and fields. */
+export interface CitizenRecord {
+  docnetId: number
+  lastName: string
+  firstName: string
+  middleName: string
+  fullName: string
+  /** YYYY-MM-DD. */
+  birthDate: string | null
 }
 
 /** A main document's metadata as stored. */
@@ -43,12 +57,17 @@ export class Store {
   /** Creates the tables and columns the entities need and the database does not have yet. Drops nothing. */
   async ensureSchema(): Promise<void> {
     const remult = new Remult(this.#db)
-    await this.#db.ensureSchema?.([remult.repo(Appeal).metadata, remult.repo(StoredFile).metadata])
+    await this.#db.ensureSchema?.([
+      remult.repo(Appeal).metadata,
+      remult.repo(Citizen).metadata,
+      remult.repo(StoredFile).metadata,
+    ])
   }
 
   /**
    * Saves appeals in one transaction, matching stored ones by DocNet ID: an appeal already stored keeps its ID and
-   * gets the new fields.
+   * gets the new fields. Each is assigned the stored citizen DocNet links it to, unless a different citizen was
+   * assigned in Suplika; save the citizens first.
    */
   async saveAppeals(appeals: AppealRecord[]): Promise<void> {
     if (appeals.length === 0) {
@@ -57,10 +76,32 @@ export class Store {
 
     const importedAt = new Date()
     await this.#db.transaction(async (tx) => {
-      await new Remult(tx).repo(Appeal).upsert(
+      const remult = new Remult(tx)
+      const reassigned = new Set(
+        (
+          await remult.repo(Appeal).find({
+            where: { docnetId: { $in: appeals.map((a) => a.docnetId) }, citizenAssignedAt: { $ne: null } },
+          })
+        ).map((a) => a.docnetId),
+      )
+      const citizenIds = [...new Set(appeals.flatMap((a) => (a.docnetCitizenId === null ? [] : [a.docnetCitizenId])))]
+      const citizens = new Map(
+        citizenIds.length === 0
+          ? []
+          : (await remult.repo(Citizen).find({ where: { docnetId: { $in: citizenIds } } })).map((c) => [
+              c.docnetId,
+              c.id,
+            ]),
+      )
+
+      await remult.repo(Appeal).upsert(
         appeals.map((a) => ({
           where: { docnetId: a.docnetId },
           set: {
+            docnetCitizenId: a.docnetCitizenId,
+            ...(reassigned.has(a.docnetId)
+              ? {}
+              : { citizenId: a.docnetCitizenId === null ? null : (citizens.get(a.docnetCitizenId) ?? null) }),
             regNumber: a.regNumber,
             regDate: a.regDate,
             state: a.state,
@@ -97,6 +138,7 @@ export class Store {
       appealType: a.appealType,
       executor: a.executor,
       executionTerm: a.executionTerm,
+      docnetCitizenId: a.docnetCitizenId,
       file:
         a.fileMd5 === null
           ? null
@@ -134,6 +176,77 @@ export class Store {
     })
 
     return deleted
+  }
+
+  /**
+   * Saves citizens, matching stored ones by DocNet ID: a citizen already stored keeps its ID and gets the new fields.
+   * Saves a thousand at a time, each batch in one transaction.
+   */
+  async saveCitizens(citizens: CitizenRecord[]): Promise<void> {
+    const importedAt = new Date()
+    for (let i = 0; i < citizens.length; i += 1000) {
+      const batch = citizens.slice(i, i + 1000)
+      await this.#db.transaction(async (tx) => {
+        await new Remult(tx)
+          .repo(Citizen)
+          .upsert(batch.map((c) => ({ where: { docnetId: c.docnetId }, set: { ...c, importedAt } })))
+      })
+    }
+  }
+
+  /**
+   * Assigns citizens to the stored appeals that have none yet, DocNet links to a stored citizen, and were not
+   * reassigned in Suplika. Returns how many appeals it assigned.
+   */
+  async linkCitizens(): Promise<number> {
+    const remult = new Remult(this.#db)
+    const appeals = (
+      await remult.repo(Appeal).find({ where: { citizenId: null, docnetCitizenId: { $ne: null } } })
+    ).filter((a) => a.citizenAssignedAt === null)
+    if (appeals.length === 0) {
+      return 0
+    }
+
+    const ids = [...new Set(appeals.map((a) => a.docnetCitizenId!))]
+    const citizens = new Map(
+      (await remult.repo(Citizen).find({ where: { docnetId: { $in: ids } } })).map((c) => [c.docnetId, c.id]),
+    )
+    let linked = 0
+    for (const a of appeals) {
+      const citizenId = citizens.get(a.docnetCitizenId!)
+      if (citizenId !== undefined) {
+        await remult.repo(Appeal).update(a.id, { citizenId })
+        linked++
+      }
+    }
+
+    return linked
+  }
+
+  /** Returns the DocNet IDs among ids whose citizens are stored. */
+  async storedCitizenIds(ids: number[]): Promise<Set<number>> {
+    if (ids.length === 0) {
+      return new Set()
+    }
+
+    const found = await new Remult(this.#db).repo(Citizen).find({ where: { docnetId: { $in: ids } } })
+    return new Set(found.map((c) => c.docnetId))
+  }
+
+  /**
+   * Assigns the citizen with Suplika ID citizenId to the appeal with Suplika ID appealId. Assigning the citizen DocNet
+   * links it to clears the record of a change made in Suplika; any other citizen is recorded as one. Throws when
+   * either is not stored.
+   */
+  async assignCitizen(appealId: string, citizenId: string): Promise<void> {
+    const remult = new Remult(this.#db)
+    const appeal = await remult.repo(Appeal).findId(appealId)
+    const citizen = await remult.repo(Citizen).findId(citizenId)
+    if (appeal == null) throw new Error('Звернення не знайдено')
+    if (citizen == null) throw new Error('Громадянина не знайдено')
+
+    const docnets = citizen.docnetId === appeal.docnetCitizenId
+    await remult.repo(Appeal).update(appealId, { citizenId, citizenAssignedAt: docnets ? null : new Date() })
   }
 
   /** Saves content under info.md5. Content already stored under that MD5 is kept as it is. */

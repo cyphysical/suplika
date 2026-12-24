@@ -6,8 +6,11 @@
 export {
   appealAttrs,
   appealEntity,
+  citizenAttrs,
+  citizenEntity,
   DocnetClient,
   type Appeal,
+  type Citizen,
   type AppealQuery,
   type DocnetConfig,
 } from './appeals.js'

@@ -58,6 +58,40 @@ export class Appeal {
   @Fields.string({ dbName: 'execution_term', allowNull: true })
   executionTerm: string | null = null
 
+  /** The DocNet ID of the citizen DocNet links the appeal to; null when there is none. Stays on the server. */
+  @Fields.number({
+    dbName: 'docnet_citizen_id',
+    allowNull: true,
+    includeInApi: false,
+    // Null passes through as null; Remult's converter type has no room for it.
+    valueConverter: {
+      fieldTypeInDb: 'bigint',
+      fromDb: (v: string | number | null) => (v === null ? v : Number(v)) as number,
+    },
+  })
+  docnetCitizenId: number | null = null
+
+  /**
+   * Suplika's ID of the citizen the appeal comes from: the one DocNet links it to, unless someone assigned another in
+   * Suplika. Null when the citizen is not known.
+   */
+  @Fields.string({ dbName: 'citizen_id', allowNull: true })
+  citizenId: string | null = null
+
+  /**
+   * When a different citizen was assigned in Suplika; null while the appeal keeps DocNet's. Imports leave such an
+   * assignment alone, and it is what an export to DocNet will send.
+   */
+  @Fields.date({ dbName: 'citizen_assigned_at', allowNull: true })
+  citizenAssignedAt: Date | null = null
+
+  /** The assigned citizen's full name, for the list. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () => '(select c.full_name from citizens c where c.id = appeals.citizen_id)',
+  })
+  citizenName: string | null = null
+
   /** The main document's metadata; all null when the appeal has none. */
   @Fields.string({ dbName: 'file_content_type', allowNull: true })
   fileContentType: string | null = null

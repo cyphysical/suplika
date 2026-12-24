@@ -1,6 +1,6 @@
 import { Conn, getDocument, parseFileMeta, type FileMeta, type Repository, type Row } from './unitybase/index.js'
 
-/** A citizen's written appeal (DocNet entity doc_appldoc), without the citizen's personal data or text fields. */
+/** A citizen's written appeal (DocNet entity doc_appldoc), without text fields. The citizen is read separately. */
 export interface Appeal {
   id: number
   /** Empty while the appeal is not registered. */
@@ -21,7 +21,27 @@ export interface Appeal {
   executor: string | undefined
   /** The execution deadline (executionTerm) as a day in Kyiv, YYYY-MM-DD, or undefined when there is none. */
   executionTerm: string | undefined
+  /** The DocNet ID of the citizen the appeal comes from (personID, a cdn_person), or undefined when there is none. */
+  citizenId: number | undefined
 }
+
+/** A citizen in DocNet's register (entity cdn_person). */
+export interface Citizen {
+  id: number
+  lastName: string
+  firstName: string
+  middleName: string
+  /** The full name as DocNet writes it. */
+  fullName: string
+  /** YYYY-MM-DD, or undefined when not known. */
+  birthDate: string | undefined
+}
+
+/** DocNet's register of citizens. */
+export const citizenEntity = 'cdn_person'
+
+/** The attributes read for a citizen. */
+export const citizenAttrs = ['ID', 'lastName', 'firstName', 'middleName', 'fullFIO', 'birthDate'] as const
 
 /** Applies the account's access rights; the base registry doc_document does not, so it is never read. */
 export const appealEntity = 'doc_appldoc'
@@ -29,7 +49,7 @@ export const appealEntity = 'doc_appldoc'
 /** The file attribute holding an appeal's main document. */
 const appealDocumentAttr = 'document'
 
-/** The attributes every appeal listing selects: none of the citizen's personal data and no text fields. */
+/** The attributes every appeal listing selects: no text fields, and the citizen only by reference. */
 export const appealAttrs = [
   'ID',
   'regNumber',
@@ -41,6 +61,7 @@ export const appealAttrs = [
   'respExecutorEOSID.caption',
   'respExecutorID.caption',
   'executionTerm',
+  'personID',
 ] as const
 
 /**
@@ -100,6 +121,36 @@ export class DocnetClient {
    */
   appealDocument(appealId: number, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     return getDocument(this.#conn, { entity: appealEntity, attribute: appealDocumentAttr, id: appealId }, signal)
+  }
+
+  /**
+   * Returns up to limit citizens with an ID above afterId, by ID, to walk the whole register a page at a time.
+   */
+  async listCitizens(q: { afterId: number; limit: number }, signal?: AbortSignal): Promise<Citizen[]> {
+    const rows = await this.#conn
+      .repository(citizenEntity)
+      .attrs(...citizenAttrs)
+      .where('ID', 'more', q.afterId)
+      .orderBy('ID')
+      .limit(q.limit)
+      .select(signal)
+
+    return rows.map(citizenFromRow)
+  }
+
+  /** Returns the citizens with the given IDs that DocNet has, in no particular order. */
+  async citizensByIds(ids: number[], signal?: AbortSignal): Promise<Citizen[]> {
+    if (ids.length === 0) {
+      return []
+    }
+
+    const rows = await this.#conn
+      .repository(citizenEntity)
+      .attrs(...citizenAttrs)
+      .where('ID', 'in', ids)
+      .select(signal)
+
+    return rows.map(citizenFromRow)
   }
 
   /** Returns the request listAppeals would send for q, without sending it. */
@@ -179,7 +230,38 @@ function appealFromRow(row: Row): Appeal {
     appealType: stringAttr(row, 'applTypeID.name'),
     executor: stringAttr(row, 'respExecutorEOSID.caption') ?? stringAttr(row, 'respExecutorID.caption'),
     executionTerm: dayAttr(row, 'executionTerm'),
+    citizenId: idAttr(row, 'personID'),
   }
+}
+
+function citizenFromRow(row: Row): Citizen {
+  const id = idAttr(row, 'ID')
+  if (id === undefined) {
+    throw new Error('docnet: citizen without an ID')
+  }
+
+  return {
+    id,
+    lastName: stringAttr(row, 'lastName') ?? '',
+    firstName: stringAttr(row, 'firstName') ?? '',
+    middleName: stringAttr(row, 'middleName') ?? '',
+    fullName: stringAttr(row, 'fullFIO') ?? '',
+    birthDate: dayAttr(row, 'birthDate'),
+  }
+}
+
+/** Returns an ID attribute, or undefined when it is null. */
+function idAttr(row: Row, attr: string): number | undefined {
+  const v = value(row, attr)
+  if (v === null) {
+    return undefined
+  }
+
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) {
+    throw new Error(`docnet: ${attr}: want an integer, got ${JSON.stringify(v)}`)
+  }
+
+  return v
 }
 
 const kyivDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' })

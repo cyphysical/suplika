@@ -18,6 +18,7 @@ function docnetAppeal(id: number, modifiedAt: Date, extra: Partial<Appeal> = {})
     appealType: 'Лист',
     executor: undefined,
     executionTerm: undefined,
+    citizenId: undefined,
     file: {
       origName: 'x.pdf',
       contentType: 'application/pdf',
@@ -35,6 +36,10 @@ function docnetAppeal(id: number, modifiedAt: Date, extra: Partial<Appeal> = {})
 
 /** A DocNet stand-in that filters and orders its appeals as DocNet does. */
 class FakeSource implements Source {
+  async citizensByIds(): Promise<[]> {
+    return []
+  }
+
   appeals: Appeal[] = []
   queries: AppealQuery[] = []
 
@@ -52,6 +57,8 @@ class FakeSource implements Source {
 
 /** The store's behaviour, in memory. */
 class FakeStore implements ImportStore {
+  async saveCitizens(): Promise<void> {}
+
   appeals = new Map<number, StoredAppeal>()
   saves = 0
 

@@ -152,6 +152,22 @@ is downloaded when requested:
 - Alternative: live queries for progress. Rejected for now: the status is not an entity, and polling one small method
   is simpler than exposing an entity for it.
 
+### Citizens
+
+Decided 2026-12-24: Suplika stores citizens' personal data, since in production it runs inside the regulator's
+protected perimeter.
+
+- `Citizen` (`citizens`) mirrors DocNet's register `cdn_person`: Suplika's UUID, the DocNet ID as a server-only
+  reference, the name parts, `fullName` (`fullFIO`) and `birthDate`. About 35,600 records on the test server; every
+  appeal links one (`personID`), and the register has duplicates (1,025 names shared by 2,297 records).
+- Importing appeals first imports their citizens by ID. «Громадяни» can also sync the whole register, a thousand at a
+  time by ID, then assigns citizens to stored appeals that had none.
+- `Appeal` keeps `docnetCitizenId` (DocNet's link) and `citizenId` (Suplika's assignment). Assigning another citizen
+  in Suplika sets `citizenAssignedAt`; imports then leave the assignment alone, and a later export to DocNet will send
+  it. Assigning DocNet's citizen again clears it.
+- Later: the AI suggests the citizen for a new appeal from the scan, as candidates for a person to confirm, given the
+  duplicates.
+
 ### Settings
 
 The server's entry point reads its settings, and nothing else does:

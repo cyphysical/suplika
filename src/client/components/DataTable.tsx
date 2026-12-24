@@ -65,13 +65,16 @@ export interface DataTableProps<T extends RowData> {
   data: T[]
   /** A stable ID per row; selection is kept by it. */
   getRowId: (row: T) => string
-  rowSelection: RowSelectionState
-  onRowSelectionChange: Dispatch<SetStateAction<RowSelectionState>>
+  /** The selected rows by ID, with onRowSelectionChange; leave both out for a table without selection. */
+  rowSelection?: RowSelectionState
+  onRowSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>
   /** Opens a row when it is clicked. */
   onRowClick?: (row: T) => void
   /** Shown in place of the rows when there are none. */
   empty: ReactNode
 }
+
+const noSelection: RowSelectionState = {}
 
 export function DataTable<T extends RowData>({
   columns,
@@ -87,8 +90,9 @@ export function DataTable<T extends RowData>({
     columns,
     data,
     getRowId: (row) => getRowId(row),
-    state: { rowSelection },
+    state: { rowSelection: rowSelection ?? noSelection },
     onRowSelectionChange,
+    enableRowSelection: onRowSelectionChange !== undefined,
   })
 
   const rows = table.getRowModel().rows

@@ -1,12 +1,18 @@
-import { ArrowLeftIcon, Loader2Icon } from 'lucide-react'
+import { ArrowLeftIcon, Loader2Icon, UserPenIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { remult } from 'remult'
+import { toast } from 'sonner'
+import { IconButton } from '@/components/IconButton'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
+import { errorText } from '@/errors'
 import { Appeal } from '../../shared/Appeal'
+import { AppealsController } from '../../shared/AppealsController'
+import type { Citizen } from '../../shared/Citizen'
+import { CitizenPicker } from './CitizenPicker'
 
 const repo = remult.repo(Appeal)
 
@@ -15,17 +21,31 @@ export function AppealPage() {
   const { id = '' } = useParams()
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
+  const [picking, setPicking] = useState(false)
+  // Incremented to load the appeal again after assigning a citizen.
+  const [reloads, setReloads] = useState(0)
+
+  const assign = async (citizen: Citizen) => {
+    try {
+      await AppealsController.assignCitizen(id, citizen.id)
+      setPicking(false)
+      toast.success(`Призначено громадянина: ${citizen.fullName}`)
+      setReloads((n) => n + 1)
+    } catch (err) {
+      toast.error(`Не вдалося призначити громадянина: ${errorText(err)}`)
+    }
+  }
 
   useEffect(() => {
     let current = true
     repo
       .findId(id)
       .then((a) => current && setAppeal(a ?? null))
-      .catch((err: unknown) => current && setError(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
     }
-  }, [id])
+  }, [id, reloads])
 
   const back = (
     <Link to="/" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -65,6 +85,36 @@ export function AppealPage() {
           </CardHeader>
           <CardContent>
             <dl className="grid gap-3 text-sm">
+              <Field label="Громадянин">
+                <div className="flex items-center gap-2">
+                  {appeal.citizenId ? (
+                    <Link to={`/citizens/${appeal.citizenId}`} className="font-medium">
+                      {appeal.citizenName}
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">Невідомий</span>
+                  )}
+                  <IconButton
+                    variant="ghost"
+                    size="icon-sm"
+                    className="ml-auto"
+                    label="Призначити іншого громадянина"
+                    icon={<UserPenIcon />}
+                    onClick={() => setPicking(true)}
+                  />
+                </div>
+                {appeal.citizenAssignedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не експортовано в DocNet
+                  </p>
+                )}
+                <CitizenPicker
+                  open={picking}
+                  onOpenChange={setPicking}
+                  onPick={(c) => void assign(c)}
+                  currentId={appeal.citizenId}
+                />
+              </Field>
               <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
               <Field label="Дата реєстрації">{appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}</Field>
               <Field label="Стан">
@@ -118,7 +168,7 @@ function Scan({ appeal }: { appeal: Appeal }) {
         objectUrl = URL.createObjectURL(await resp.blob())
         if (current) setDownload({ url: objectUrl })
       })
-      .catch((err: unknown) => current && setDownload({ error: err instanceof Error ? err.message : String(err) }))
+      .catch((err: unknown) => current && setDownload({ error: errorText(err) }))
     return () => {
       current = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)

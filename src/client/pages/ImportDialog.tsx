@@ -1,9 +1,9 @@
-import { DownloadIcon, Loader2Icon, SearchIcon } from 'lucide-react'
+import { DownloadIcon, ListChecksIcon, Loader2Icon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import {
   Dialog,
   DialogContent,
@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
+import { errorText } from '@/errors'
 import { ImportController, type ImportStatus, type ListedAppeal, type Period } from '../../shared/ImportController'
 
 const periodNames: Record<Period, string> = {
@@ -106,14 +107,14 @@ export function ImportDialog({
   const [busy, setBusy] = useState<'listing' | 'importing'>()
   const [error, setError] = useState<string>()
 
-  const list = async () => {
+  const list = async (p: Period) => {
     setBusy('listing')
     setError(undefined)
     try {
-      setAppeals(await ImportController.list(period))
+      setAppeals(await ImportController.list(p))
       setRowSelection({})
     } catch (err) {
-      setError(`Не вдалося отримати звернення з DocNet: ${message(err)}`)
+      setError(`Не вдалося отримати звернення з DocNet: ${errorText(err)}`)
     } finally {
       setBusy(undefined)
     }
@@ -128,7 +129,7 @@ export function ImportDialog({
       toast.success(`Імпортовано звернень: ${result.imported}`)
       onImported()
     } catch (err) {
-      toast.error(`Не вдалося імпортувати: ${message(err)}`)
+      toast.error(`Не вдалося імпортувати: ${errorText(err)}`)
     } finally {
       setBusy(undefined)
     }
@@ -142,7 +143,11 @@ export function ImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-6xl">
+      <DialogContent
+        className="flex max-h-[90vh] flex-col gap-4 sm:max-w-6xl"
+        // List the chosen period, a month at first, as soon as the window opens.
+        onOpenAutoFocus={() => void list(period)}
+      >
         <div className="flex flex-wrap items-start gap-4 pr-8">
           <DialogHeader>
             <DialogTitle>Імпорт звернень з DocNet</DialogTitle>
@@ -151,7 +156,14 @@ export function ImportDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="ml-auto flex items-center gap-3">
-            <Select value={period} onValueChange={(v) => setPeriod(v as Period)} disabled={busy !== undefined}>
+            <Select
+              value={period}
+              onValueChange={(v) => {
+                setPeriod(v as Period)
+                void list(v as Period)
+              }}
+              disabled={busy !== undefined}
+            >
               <SelectTrigger className="w-36" aria-label="Змінені за">
                 <SelectValue />
               </SelectTrigger>
@@ -163,10 +175,16 @@ export function ImportDialog({
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => void list()} disabled={busy !== undefined}>
-              {busy === 'listing' ? <Loader2Icon className="animate-spin" /> : <SearchIcon />}
-              {busy === 'listing' ? 'Отримуємо з DocNet…' : 'Отримати з DocNet'}
-            </Button>
+            <IconButton
+              label={
+                busy === 'listing'
+                  ? 'Отримуємо звернення з DocNet…'
+                  : 'Отримати з DocNet звернення, змінені за обраний період. Нічого не зберігається'
+              }
+              icon={busy === 'listing' ? <Loader2Icon className="animate-spin" /> : <SearchIcon />}
+              onClick={() => void list(period)}
+              disabled={busy !== undefined}
+            />
           </div>
         </div>
 
@@ -189,8 +207,10 @@ export function ImportDialog({
               <span className="mr-auto text-sm text-muted-foreground">
                 Отримано: {all.length}. Нових: {counts.new}, змінених: {counts.changed}, імпортованих: {counts.imported}
               </span>
-              <Button
+              <IconButton
                 variant="outline"
+                label="Вибрати нові та змінені звернення"
+                icon={<ListChecksIcon />}
                 disabled={busy !== undefined || counts.new + counts.changed === 0}
                 onClick={() =>
                   setRowSelection(
@@ -199,21 +219,21 @@ export function ImportDialog({
                     ),
                   )
                 }
-              >
-                Вибрати нові та змінені
-              </Button>
-              <Button onClick={() => void importSelected()} disabled={busy !== undefined || selected.length === 0}>
-                {busy === 'importing' ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
-                Імпортувати вибрані ({selected.length})
-              </Button>
+              />
+              <IconButton
+                label={
+                  selected.length === 0
+                    ? 'Імпортувати вибрані звернення в Супліку: спершу виберіть їх у списку'
+                    : `Імпортувати вибрані звернення в Супліку (${selected.length}). Нові буде додано, змінені — оновлено`
+                }
+                icon={busy === 'importing' ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+                onClick={() => void importSelected()}
+                disabled={busy !== undefined || selected.length === 0}
+              />
             </DialogFooter>
           </>
         )}
       </DialogContent>
     </Dialog>
   )
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }

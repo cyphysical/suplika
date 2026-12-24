@@ -3,6 +3,7 @@ import { BackendMethod } from 'remult'
 /** What the controller needs from the server. The server's Store implements it. */
 export interface AppealsApi {
   deleteAppeals(ids: string[]): Promise<number>
+  assignCitizen(appealId: string, citizenId: string): Promise<void>
 }
 
 /** Changes to the stored appeals. The methods run on the server, which sets AppealsController.store. */
@@ -21,5 +22,18 @@ export class AppealsController {
     }
 
     return AppealsController.store.deleteAppeals(ids)
+  }
+
+  /**
+   * Assigns a different citizen to the appeal, in Suplika only. The change is recorded so a later export can send it
+   * to DocNet; assigning DocNet's own citizen again clears it.
+   */
+  @BackendMethod({ allowed: true, transactional: false })
+  static async assignCitizen(appealId: string, citizenId: string): Promise<void> {
+    if (AppealsController.store === undefined) {
+      throw new Error('appeals: the server has not set AppealsController.store')
+    }
+
+    return AppealsController.store.assignCitizen(appealId, citizenId)
   }
 }

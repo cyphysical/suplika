@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import {
@@ -13,11 +13,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
-import { formatDate, formatDateTime, formatDay } from '@/format'
-import { stateName } from '@/states'
+import { errorText } from '@/errors'
+import { appealColumns } from '@/appealColumns'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import { ImportDialog } from './ImportDialog'
@@ -29,44 +28,7 @@ const repo = remult.repo(Appeal)
 
 const columns: DataTableColumn<Appeal>[] = [
   selectionColumn((a) => a.regNumber ?? 'незареєстроване звернення'),
-  {
-    id: 'regNumber',
-    header: 'Реєстраційний номер',
-    // A link as well as a clickable row, so the appeal opens from the keyboard too.
-    cell: ({ row }) => (
-      <Link
-        to={`/appeals/${row.original.id}`}
-        onClick={(e) => e.stopPropagation()}
-        className={row.original.regNumber ? 'font-medium' : 'text-muted-foreground'}
-      >
-        {row.original.regNumber ?? 'Не зареєстровано'}
-      </Link>
-    ),
-  },
-  {
-    id: 'regDate',
-    header: 'Дата реєстрації',
-    cell: ({ row }) => (row.original.regDate ? formatDate(row.original.regDate) : ''),
-  },
-  {
-    id: 'state',
-    header: 'Стан',
-    cell: ({ row }) => <Badge variant="secondary">{stateName(row.original.state)}</Badge>,
-  },
-  { id: 'appealType', header: 'Тип', cell: ({ row }) => row.original.appealType ?? '' },
-  {
-    id: 'executor',
-    header: 'Виконавець',
-    cell: ({ row }) => row.original.executor ?? '',
-    meta: { className: 'max-w-56 truncate' },
-  },
-  {
-    id: 'executionTerm',
-    header: 'Термін виконання',
-    cell: ({ row }) => (row.original.executionTerm ? formatDay(row.original.executionTerm) : ''),
-  },
-  { id: 'modifiedAt', header: 'Змінено в DocNet', cell: ({ row }) => formatDateTime(row.original.modifiedAt) },
-  { id: 'scan', header: 'Скан', cell: ({ row }) => <ScanBadge appeal={row.original} /> },
+  ...appealColumns,
 ]
 
 /** The main screen: the imported appeals, newest modified first, and the way to the import screen. */
@@ -95,7 +57,7 @@ export function AppealsPage() {
         setRowSelection({})
         setError(undefined)
       })
-      .catch((err: unknown) => current && setError(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
     }
@@ -108,7 +70,7 @@ export function AppealsPage() {
       toast.success(`Видалено звернень: ${deleted}`)
       setReloads((n) => n + 1)
     } catch (err) {
-      toast.error(`Не вдалося видалити: ${err instanceof Error ? err.message : String(err)}`)
+      toast.error(`Не вдалося видалити: ${errorText(err)}`)
     } finally {
       setDeleting(false)
       setConfirmingDelete(false)
@@ -123,18 +85,22 @@ export function AppealsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <h1 className="text-lg font-semibold">Звернення</h1>
-        <Button
-          variant="outline"
-          className="ml-auto"
-          disabled={selected.length === 0 || deleting}
-          onClick={() => setConfirmingDelete(true)}
-        >
-          <Trash2Icon /> Видалити вибрані ({selected.length})
-        </Button>
-        <Button onClick={() => setImporting(true)}>
-          <DownloadIcon /> Імпорт з DocNet
-        </Button>
+        <div className="ml-auto flex gap-2">
+          {selected.length > 0 && (
+            <IconButton
+              variant="outline"
+              label={`Видалити вибрані звернення із Супліки (${selected.length})`}
+              icon={<Trash2Icon />}
+              disabled={deleting}
+              onClick={() => setConfirmingDelete(true)}
+            />
+          )}
+          <IconButton
+            label="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
+            icon={<DownloadIcon />}
+            onClick={() => setImporting(true)}
+          />
+        </div>
       </div>
       <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <AlertDialogContent>
@@ -181,24 +147,25 @@ export function AppealsPage() {
             Звернень: {total}. Сторінка {page} з {pages}
           </span>
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => goTo(page - 1)}>
-              <ChevronLeftIcon /> Попередня
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => goTo(page + 1)}>
-              Наступна <ChevronRightIcon />
-            </Button>
+            <IconButton
+              variant="outline"
+              size="icon-sm"
+              label="Попередня сторінка"
+              icon={<ChevronLeftIcon />}
+              disabled={page <= 1}
+              onClick={() => goTo(page - 1)}
+            />
+            <IconButton
+              variant="outline"
+              size="icon-sm"
+              label="Наступна сторінка"
+              icon={<ChevronRightIcon />}
+              disabled={page >= pages}
+              onClick={() => goTo(page + 1)}
+            />
           </div>
         </div>
       )}
     </div>
   )
-}
-
-/** Whether the appeal's scan is stored, still to be downloaded, or missing because the appeal has no document. */
-export function ScanBadge({ appeal }: { appeal: Appeal }) {
-  if (appeal.fileMd5 === null) {
-    return <span className="text-muted-foreground">Немає</span>
-  }
-
-  return appeal.scanStored ? <Badge>Завантажено</Badge> : <Badge variant="outline">Ще не завантажено</Badge>
 }

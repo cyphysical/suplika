@@ -14,9 +14,11 @@ import { SqlDatabase } from 'remult'
 import { PostgresDataProvider } from 'remult/postgres'
 import { DocnetClient } from '../docnet/index.js'
 import { AppealsController } from '../shared/AppealsController.js'
+import { CitizensController } from '../shared/CitizensController.js'
 import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
 import { docnetFetch } from './docnetFetch.js'
+import { CitizenSync } from './citizenSync.js'
 import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
 import { Scans } from './scans.js'
@@ -44,13 +46,15 @@ async function main(): Promise<void> {
   const fetch = docnetFetch({ insecure: s.docnetInsecure, timeoutMs: 120_000 })
   const client = new DocnetClient({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch })
   AppealsController.store = store
+  // The register has tens of thousands of citizens: larger pages than for appeals.
+  CitizensController.sync = new CitizenSync(client, store, { pageSize: 1000, log })
   ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   const scans = new Scans(client, store, log)
 
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
-    controllers: [ImportController, AppealsController],
+    controllers: [ImportController, AppealsController, CitizensController],
     routes: scanRoutes(store, scans),
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })

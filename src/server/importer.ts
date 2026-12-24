@@ -1,4 +1,4 @@
-import type { Appeal as DocnetAppeal, AppealQuery } from '../docnet/index.js'
+import type { Citizen as DocnetCitizen, Appeal as DocnetAppeal, AppealQuery } from '../docnet/index.js'
 import {
   periods,
   type ImportApi,
@@ -6,17 +6,19 @@ import {
   type ListedAppeal,
   type Period,
 } from '../shared/ImportController.js'
-import type { AppealRecord, StoredAppeal } from './store.js'
+import type { AppealRecord, CitizenRecord, StoredAppeal } from './store.js'
 
 /** What listing reads from DocNet. The DocNet client satisfies it; tests use a fake. */
 export interface Source {
   listAppeals(q: AppealQuery, signal?: AbortSignal): Promise<DocnetAppeal[]>
+  citizensByIds(ids: number[], signal?: AbortSignal): Promise<DocnetCitizen[]>
 }
 
 /** What the import reads from and writes to the store. The Store satisfies it; tests use a fake. */
 export interface ImportStore {
   appealsByDocnetIds(ids: number[]): Promise<StoredAppeal[]>
   saveAppeals(appeals: AppealRecord[]): Promise<void>
+  saveCitizens(citizens: CitizenRecord[]): Promise<void>
 }
 
 /** The message an import fails with when it selects an appeal the latest listing does not hold. */
@@ -61,7 +63,10 @@ export async function walkAppeals(
     }
 
     signal?.throwIfAborted()
-    const later = await src.listAppeals({ limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt }, signal)
+    const later = await src.listAppeals(
+      { limit: pageSize, order: 'oldestFirst', modifiedAfter: pos.modifiedAt },
+      signal,
+    )
     take(later)
     if (later.length < pageSize) {
       return all
@@ -80,10 +85,23 @@ export function appealRecord(a: DocnetAppeal): AppealRecord {
     appealType: a.appealType ?? null,
     executor: a.executor ?? null,
     executionTerm: a.executionTerm ?? null,
+    docnetCitizenId: a.citizenId ?? null,
     file:
       a.file === undefined
         ? null
         : { contentType: a.file.contentType, size: a.file.size, md5: a.file.md5, revision: a.file.revision },
+  }
+}
+
+/** The citizen as the store keeps it. */
+export function citizenRecord(c: DocnetCitizen): CitizenRecord {
+  return {
+    docnetId: c.id,
+    lastName: c.lastName,
+    firstName: c.firstName,
+    middleName: c.middleName,
+    fullName: c.fullName,
+    birthDate: c.birthDate ?? null,
   }
 }
 
@@ -102,6 +120,7 @@ export function importStatus(a: AppealRecord, stored: StoredAppeal | undefined):
     a.appealType === stored.appealType &&
     a.executor === stored.executor &&
     a.executionTerm === stored.executionTerm &&
+    a.docnetCitizenId === stored.docnetCitizenId &&
     (a.file?.md5 ?? null) === stored.file?.md5 &&
     (a.file?.size ?? null) === (stored.file?.size ?? null) &&
     (a.file?.contentType ?? null) === (stored.file?.contentType ?? null) &&
@@ -163,7 +182,14 @@ export class Importer implements ImportApi {
       throw new Error(staleListing)
     }
 
-    await this.#store.saveAppeals(selected as AppealRecord[])
+    // The citizens first, so the appeals can be assigned to them; refreshed from DocNet as they are now.
+    const records = selected as AppealRecord[]
+    const citizenIds = [...new Set(records.flatMap((a) => (a.docnetCitizenId === null ? [] : [a.docnetCitizenId])))]
+    for (let i = 0; i < citizenIds.length; i += 500) {
+      const citizens = await this.#src.citizensByIds(citizenIds.slice(i, i + 500))
+      await this.#store.saveCitizens(citizens.map(citizenRecord))
+    }
+    await this.#store.saveAppeals(records)
     this.#o.log(`import: imported ${selected.length} appeals`)
 
     return { imported: selected.length, appeals: await this.#listed() }
