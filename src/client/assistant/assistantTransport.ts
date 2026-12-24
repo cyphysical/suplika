@@ -7,6 +7,8 @@ export interface AssistantState {
   model: string | null
   /** The latest saved conversation, or null when there is none or no model. */
   chat: { id: string; messages: UIMessage[] } | null
+  /** Why the server could not say, if it could not; the chat then answers with previews. */
+  error?: string
 }
 
 let state: Promise<AssistantState> | undefined
@@ -14,8 +16,12 @@ let state: Promise<AssistantState> | undefined
 /** The server's assistant state, asked once per page load. */
 export function assistantState(): Promise<AssistantState> {
   state ??= fetch('/api/assistant')
-    .then((r) => (r.ok ? (r.json() as Promise<AssistantState>) : { model: null, chat: null }))
-    .catch(() => ({ model: null, chat: null }))
+    .then((r) =>
+      r.ok
+        ? (r.json() as Promise<AssistantState>)
+        : { model: null, chat: null, error: `сервер відповів ${r.status} ${r.statusText}` },
+    )
+    .catch((err: unknown) => ({ model: null, chat: null, error: err instanceof Error ? err.message : String(err) }))
   return state
 }
 

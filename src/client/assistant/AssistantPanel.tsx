@@ -44,11 +44,13 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const { messages, sendMessage, status, stop, error } = useChat({ chat })
   // The model that answers, null for previews; undefined until the server says.
   const [model, setModel] = useState<string | null>()
+  const [stateError, setStateError] = useState<string>()
   useEffect(() => {
     let live = true
     void assistantState().then((s) => {
       if (!live) return
       setModel(s.model)
+      setStateError(s.error)
       if (!restored && s.chat && current.messages.length === 0) {
         current = new Chat<UIMessage>({ id: s.chat.id, messages: s.chat.messages, transport: assistantTransport })
         setChat(current)
@@ -100,9 +102,11 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
 
       {model !== undefined && (
         <p className="mx-3 mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-          {model === null
-            ? 'Попередній перегляд: модель не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.'
-            : `Модель: ${model}. Даних Супліки асистент поки не бачить і дій у ній не виконує; не вводьте персональних даних громадян.`}
+          {stateError
+            ? `Асистент недоступний: ${stateError}. Поки що відповідає попередній перегляд; оновіть сторінку, щоб спробувати знову.`
+            : model === null
+              ? 'Попередній перегляд: модель не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.'
+              : `Модель: ${model}. Даних Супліки асистент поки не бачить і дій у ній не виконує; не вводьте персональних даних громадян.`}
         </p>
       )}
 

@@ -1,4 +1,4 @@
-import { Remult, type DataProvider } from 'remult'
+import { Remult, type ClassType, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
@@ -96,12 +96,8 @@ export class Store {
   /** Creates the tables and columns the entities need and the database does not have yet. Drops nothing. */
   async ensureSchema(): Promise<void> {
     const remult = new Remult(this.#db)
-    await this.#db.ensureSchema?.([
-      remult.repo(Appeal).metadata,
-      remult.repo(Citizen).metadata,
-      remult.repo(Executor).metadata,
-      remult.repo(StoredFile).metadata,
-    ])
+    // Every entity in entities, so a new one gets its table without being listed twice.
+    await this.#db.ensureSchema?.(entities.map((e: ClassType<unknown>) => remult.repo(e).metadata))
   }
 
   /**
