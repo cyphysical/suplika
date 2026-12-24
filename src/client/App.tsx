@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { AssistantPanel } from '@/assistant/AssistantPanel'
+import { AssistantLauncher } from '@/assistant/AssistantLauncher'
 import { AppSidebar } from '@/components/app-sidebar'
 import { SiteHeader } from '@/components/site-header'
 import { ThemeProvider, useTheme } from '@/components/theme-provider'
@@ -59,7 +60,7 @@ function Shell() {
       <AppSidebar variant="inset" />
       {/* min-w-0: may shrink below its content, such as a wide table, which then scrolls on its own. */}
       <SidebarInset className="min-w-0">
-        <SiteHeader assistant={available ? { open, onOpen: () => setOpen(true) } : undefined} />
+        <SiteHeader />
         <main className="flex flex-1 flex-col gap-6 px-4 py-4 md:py-6 lg:px-6">
           <Routes>
             <Route path="/" element={<AppealsPage />} />
@@ -72,7 +73,8 @@ function Shell() {
           </Routes>
         </main>
       </SidebarInset>
-      {available && open && <AssistantPanel onClose={() => setOpen(false)} />}
+      {available &&
+        (open ? <AssistantPanel onClose={() => setOpen(false)} /> : <AssistantLauncher onOpen={() => setOpen(true)} />)}
     </SidebarProvider>
   )
 }

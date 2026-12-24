@@ -79,8 +79,9 @@ export function AppealPage() {
   return (
     <div className="space-y-4">
       {back}
-      <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
-        <Card className="h-fit">
+      {/* As in Megapolis.DocNet: the document on the left, its card on the right. Stacked, the card comes first. */}
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <Card className="h-fit lg:order-2">
           <CardHeader>
             <CardTitle>{appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}</CardTitle>
           </CardHeader>
@@ -140,7 +141,9 @@ export function AppealPage() {
             </dl>
           </CardContent>
         </Card>
-        <Scan appeal={appeal} />
+        <div className="min-w-0 lg:order-1">
+          <Scan appeal={appeal} />
+        </div>
       </div>
     </div>
   )
