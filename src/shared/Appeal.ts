@@ -102,6 +102,13 @@ export class Appeal {
   @Fields.date({ dbName: 'citizen_assigned_at', allowNull: true })
   citizenAssignedAt: Date | null = null
 
+  /** The executor's full name, while the executor is stored; executor keeps DocNet's caption. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () => '(select e.full_name from executors e where e.id = appeals.executor_id)',
+  })
+  executorName: string | null = null
+
   /** The assigned citizen's full name, for the list. */
   @Fields.string({
     allowNull: true,

@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
 import { EntityLink } from '@/components/EntityLink'
 import { ResolutionsCell } from '@/resolutions'
+import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import type { Appeal } from '../shared/Appeal'
 
 /** An appeal's name in a table, for screen readers. */
@@ -53,11 +54,14 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
   {
     id: 'executor',
     header: 'Виконавець',
+    // The person's avatar, named in its tooltip; a position without a person, as DocNet captions it.
     cell: ({ row }) =>
       row.original.executorId ? (
-        <EntityLink to={`/executors/${row.original.executorId}`}>{row.original.executor}</EntityLink>
+        <ExecutorAvatar id={row.original.executorId} name={row.original.executorName ?? row.original.executor ?? ''} />
       ) : (
-        (row.original.executor ?? '')
+        <span className="text-muted-foreground" title={row.original.executor ?? undefined}>
+          {row.original.executor ?? ''}
+        </span>
       ),
     meta: { className: 'max-w-56 truncate' },
   },

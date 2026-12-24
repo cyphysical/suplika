@@ -8,8 +8,8 @@ import { executorDeletion } from '@/deletions'
 import { IconButton } from '@/components/IconButton'
 import { Pager } from '@/components/Pager'
 import { errorText } from '@/errors'
-import { EntityLink } from '@/components/EntityLink'
 import { Executor } from '../../shared/Executor'
+import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { ExecutorImportDialog } from './ExecutorImportDialog'
 
 /** Executors per page. */
@@ -24,9 +24,11 @@ const columns: DataTableColumn<Executor>[] = [
     id: 'fullName',
     header: 'ПІБ',
     cell: ({ row }) => (
-      <EntityLink to={`/executors/${row.original.id}`}>
-        {row.original.fullName || row.original.shortName || 'Без імені'}
-      </EntityLink>
+      <ExecutorAvatar
+        id={row.original.id}
+        name={row.original.fullName || row.original.shortName || 'Без імені'}
+        withName
+      />
     ),
   },
   {

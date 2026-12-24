@@ -12,6 +12,7 @@ import { errorText } from '@/errors'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import type { Appeal } from '../shared/Appeal'
 import { Executor } from '../shared/Executor'
+import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { Resolution, ResolutionExecutor } from '../shared/Resolution'
 
 /** A resolution's state in DocNet, in the department's words; unknown codes show as they are. */
@@ -114,7 +115,7 @@ function ResolutionCard({ resolution: r, tree }: { resolution: Resolution; tree:
                   <span className="text-muted-foreground">{roleName(x)}</span>
                   <span>
                     {x.executorId ? (
-                      <EntityLink to={`/executors/${x.executorId}`}>{tree.names.get(x.executorId)}</EntityLink>
+                      <ExecutorAvatar id={x.executorId} name={tree.names.get(x.executorId) ?? ''} withName />
                     ) : (
                       (x.unit ?? 'Невідомо')
                     )}

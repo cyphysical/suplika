@@ -58,6 +58,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   and use the plain table.
 - **Search and filters run on the server** and live in the address (`?q=`), since lists will be large.
 - **Small icon buttons with tooltips,** no long labels.
+- **People appear as avatars:** initials on a colour fixed per person (no photos), the full name in a tooltip, a click
+  opening their page; with the name beside it where there is room.
 - **Direction is explicit:** «з DocNet» and a down arrow read; «в DocNet» and an up arrow write. No «синхронізувати».
 - **One DocNet button on a table of appeals:** with nothing selected it imports new appeals; with rows selected it
   refreshes them from DocNet.

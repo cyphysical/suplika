@@ -12,6 +12,8 @@ import { formatDateTime } from '@/format'
 import { Appeal } from '../../shared/Appeal'
 import { Executor } from '../../shared/Executor'
 import { ResolutionExecutor } from '../../shared/Resolution'
+import { colour, initials } from '@/components/ExecutorAvatar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ImportDialog } from './ImportDialog'
 
 /** One executor: who they are, their stored appeals, and fetching their appeals from DocNet. */
@@ -86,7 +88,14 @@ export function ExecutorPage() {
       {back}
       <Card>
         <CardHeader>
-          <CardTitle>{executor.fullName || executor.shortName || 'Без імені'}</CardTitle>
+          <CardTitle className="flex items-center gap-3">
+            <Avatar size="lg">
+              <AvatarFallback className={`font-medium ${colour(executor.id)}`}>
+                {initials(executor.fullName || executor.shortName)}
+              </AvatarFallback>
+            </Avatar>
+            {executor.fullName || executor.shortName || 'Без імені'}
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">

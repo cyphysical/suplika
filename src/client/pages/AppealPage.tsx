@@ -29,6 +29,7 @@ import { EntityLink } from '@/components/EntityLink'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import type { Citizen } from '../../shared/Citizen'
+import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { CitizenPicker } from './CitizenPicker'
 
 const repo = remult.repo(Appeal)
@@ -165,7 +166,11 @@ export function AppealPage() {
                   <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
                   <Field label="Виконавець">
                     {appeal.executorId ? (
-                      <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
+                      <ExecutorAvatar
+                        id={appeal.executorId}
+                        name={appeal.executorName ?? appeal.executor ?? ''}
+                        withName
+                      />
                     ) : (
                       (appeal.executor ?? 'Не призначено')
                     )}
