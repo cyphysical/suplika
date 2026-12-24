@@ -2,10 +2,12 @@ import { Remult, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import type { UIMessage } from 'ai'
+import { AssistantChat } from './AssistantChat.js'
 import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
-export const entities = [Appeal, Citizen, Executor, StoredFile]
+export const entities = [Appeal, Citizen, Executor, StoredFile, AssistantChat]
 
 /** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
@@ -229,6 +231,24 @@ export class Store {
     })
 
     return deleted
+  }
+
+  /** The assistant's most recently changed conversation, or undefined when there is none. */
+  async latestAssistantChat(): Promise<{ id: string; messages: UIMessage[] } | undefined> {
+    const chat = await new Remult(this.#db).repo(AssistantChat).findFirst({}, { orderBy: { updatedAt: 'desc' } })
+    return chat && { id: chat.id, messages: chat.messages }
+  }
+
+  /** Saves a conversation with all its messages, replacing what was stored under its ID. */
+  async saveAssistantChat(id: string, messages: UIMessage[]): Promise<void> {
+    const now = new Date()
+    const repo = new Remult(this.#db).repo(AssistantChat)
+    const existing = await repo.findId(id)
+    if (existing) {
+      await repo.update(id, { messages, updatedAt: now })
+    } else {
+      await repo.insert({ id, messages, createdAt: now, updatedAt: now })
+    }
   }
 
   /**

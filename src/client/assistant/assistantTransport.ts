@@ -1,15 +1,22 @@
 import { DefaultChatTransport, type ChatTransport, type UIMessage } from 'ai'
 import { previewTransport } from './previewTransport'
 
-let model: Promise<string | null> | undefined
+/** What the server says about its assistant. */
+export interface AssistantState {
+  /** The model that answers, or null when there is none and the chat answers with previews. */
+  model: string | null
+  /** The latest saved conversation, or null when there is none or no model. */
+  chat: { id: string; messages: UIMessage[] } | null
+}
 
-/** The model the server's assistant uses, or null when it has none; asked once per page load. */
-export function assistantModel(): Promise<string | null> {
-  model ??= fetch('/api/assistant')
-    .then((r) => (r.ok ? (r.json() as Promise<{ model: string | null }>) : { model: null }))
-    .then((j) => j.model)
-    .catch(() => null)
-  return model
+let state: Promise<AssistantState> | undefined
+
+/** The server's assistant state, asked once per page load. */
+export function assistantState(): Promise<AssistantState> {
+  state ??= fetch('/api/assistant')
+    .then((r) => (r.ok ? (r.json() as Promise<AssistantState>) : { model: null, chat: null }))
+    .catch(() => ({ model: null, chat: null }))
+  return state
 }
 
 const server = new DefaultChatTransport<UIMessage>({ api: '/api/assistant' })
@@ -17,9 +24,9 @@ const server = new DefaultChatTransport<UIMessage>({ api: '/api/assistant' })
 /** Sends the chat to the server's model when it has one, and answers with previews when it has none. */
 export const assistantTransport: ChatTransport<UIMessage> = {
   async sendMessages(options) {
-    return (await assistantModel()) ? server.sendMessages(options) : previewTransport.sendMessages(options)
+    return (await assistantState()).model ? server.sendMessages(options) : previewTransport.sendMessages(options)
   },
   async reconnectToStream(options) {
-    return (await assistantModel()) ? server.reconnectToStream(options) : null
+    return (await assistantState()).model ? server.reconnectToStream(options) : null
   },
 }

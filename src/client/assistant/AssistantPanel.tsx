@@ -15,7 +15,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
-import { assistantModel, assistantTransport } from './assistantTransport'
+import { assistantState, assistantTransport } from './assistantTransport'
 import { plannedTools, type ToolName } from './tools'
 
 /** Requests to start from, shown in an empty chat. */
@@ -26,8 +26,13 @@ const suggestions = [
   'Признач зверненню іншого громадянина',
 ]
 
-/** The one conversation, kept while the tab is open: closing the panel or changing pages does not end it. */
-const chat = new Chat<UIMessage>({ transport: assistantTransport })
+/**
+ * The current conversation, kept while the tab is open: closing the panel or changing pages does not end it. The
+ * server saves it with every reply, and a new page starts from the latest saved one.
+ */
+let current = new Chat<UIMessage>({ transport: assistantTransport })
+/** Whether the page has tried to start from the saved conversation; it does so once, not after «Нова розмова». */
+let restored = false
 
 /**
  * The assistant: a chat in a panel on the right, through which the user asks Suplika to do things. Its actions are to
@@ -35,16 +40,29 @@ const chat = new Chat<UIMessage>({ transport: assistantTransport })
  * answers instead.
  */
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
-  const { messages, sendMessage, status, stop, setMessages, error } = useChat({ chat })
+  const [chat, setChat] = useState(current)
+  const { messages, sendMessage, status, stop, error } = useChat({ chat })
   // The model that answers, null for previews; undefined until the server says.
   const [model, setModel] = useState<string | null>()
   useEffect(() => {
-    let current = true
-    void assistantModel().then((m) => current && setModel(m))
+    let live = true
+    void assistantState().then((s) => {
+      if (!live) return
+      setModel(s.model)
+      if (!restored && s.chat && current.messages.length === 0) {
+        current = new Chat<UIMessage>({ id: s.chat.id, messages: s.chat.messages, transport: assistantTransport })
+        setChat(current)
+      }
+      restored = true
+    })
     return () => {
-      current = false
+      live = false
     }
   }, [])
+  const startOver = () => {
+    current = new Chat<UIMessage>({ transport: assistantTransport })
+    setChat(current)
+  }
   const [input, setInput] = useState('')
   const busy = status === 'submitted' || status === 'streaming'
 
@@ -74,7 +92,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
             label="Нова розмова"
             icon={<SquarePenIcon />}
             disabled={messages.length === 0 || busy}
-            onClick={() => setMessages([])}
+            onClick={startOver}
           />
           <IconButton variant="ghost" size="icon-sm" label="Сховати асистента" icon={<XIcon />} onClick={onClose} />
         </div>

@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   const app = createApp({
     db,
     controllers: [ImportController, AppealsController, CitizensController, ExecutorsController],
-    routes: [scanRoutes(store, scans), assistantRoutes(s.assistant, log)],
+    routes: [scanRoutes(store, scans), assistantRoutes(s.assistant, store, log)],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })
 
