@@ -1,7 +1,7 @@
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { remult } from 'remult'
+import { remult, type EntityFilter } from 'remult'
 import { toast } from 'sonner'
 import {
   AlertDialog,
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { IconButton } from '@/components/IconButton'
+import { Input } from '@/components/ui/input'
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { errorText } from '@/errors'
 import { appealColumnChoices, appealColumns, useAppealColumnVisibility } from '@/appealColumns'
@@ -32,11 +33,33 @@ const columns: DataTableColumn<Appeal>[] = [
   ...appealColumns,
 ]
 
+/**
+ * Appeals whose registration number, citizen, executor, state or type contains every word of the query, ignoring case:
+ * «Петренко 2024» finds Petrenko's appeals numbered with 2024.
+ */
+function appealSearch(query: string): EntityFilter<Appeal> {
+  const words = query.split(/\s+/).filter(Boolean)
+  if (words.length === 0) return {}
+  return {
+    $and: words.map((w) => ({
+      $or: [
+        { regNumber: { $contains: w } },
+        { citizenName: { $contains: w } },
+        { executor: { $contains: w } },
+        { state: { $contains: w } },
+        { appealType: { $contains: w } },
+      ],
+    })),
+  }
+}
+
 /** The main screen: the imported appeals, newest modified first, and the way to the import screen. */
 export function AppealsPage() {
   const [columnVisibility, setColumnVisibility] = useAppealColumnVisibility()
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
+  const query = params.get('q') ?? ''
+  const [search, setSearch] = useState(query)
   const [appeals, setAppeals] = useState<Appeal[]>()
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
@@ -51,7 +74,11 @@ export function AppealsPage() {
 
   useEffect(() => {
     let current = true
-    Promise.all([repo.find({ page, limit: pageSize, orderBy: { modifiedAt: 'desc', id: 'desc' } }), repo.count()])
+    const where = appealSearch(query)
+    Promise.all([
+      repo.find({ where, page, limit: pageSize, orderBy: { modifiedAt: 'desc', id: 'desc' } }),
+      repo.count(where),
+    ])
       .then(([items, count]) => {
         if (!current) return
         setAppeals(items)
@@ -63,7 +90,14 @@ export function AppealsPage() {
     return () => {
       current = false
     }
-  }, [page, reloads])
+  }, [page, query, reloads])
+
+  // Search as the user types, a moment after they stop; a new search starts on the first page.
+  useEffect(() => {
+    if (search === query) return
+    const timer = setTimeout(() => setParams(search.trim() ? { q: search.trim() } : {}), 300)
+    return () => clearTimeout(timer)
+  }, [search, query, setParams])
 
   const deleteSelected = async () => {
     setDeleting(true)
@@ -82,12 +116,19 @@ export function AppealsPage() {
   const selected = Object.keys(rowSelection)
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  const goTo = (p: number) => setParams(p === 1 ? {} : { page: String(p) })
+  const goTo = (p: number) => setParams({ ...(query ? { q: query } : {}), ...(p === 1 ? {} : { page: String(p) }) })
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Input
+            className="w-80"
+            placeholder="Номер, громадянин, виконавець, стан або тип"
+            aria-label="Пошук звернень за номером, громадянином, виконавцем, станом або типом"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <ColumnsMenu columns={appealColumnChoices} visibility={columnVisibility} onChange={setColumnVisibility} />
           {selected.length > 0 && (
             <IconButton
@@ -141,7 +182,7 @@ export function AppealsPage() {
           columnVisibility={columnVisibility}
           onRowSelectionChange={setRowSelection}
           onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
-          empty="Звернень ще немає. Натисніть «Імпорт з DocNet»."
+          empty={query ? 'Нічого не знайдено.' : 'Звернень ще немає. Натисніть «Імпорт з DocNet».'}
         />
       )}
 
