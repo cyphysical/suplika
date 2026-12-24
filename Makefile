@@ -1,4 +1,4 @@
-.PHONY: lint test-integration test-integration-debug db-start db-stop migrate-up migrate-down migrate-create sync serve
+.PHONY: lint test-integration test-integration-debug db-start db-stop migrate-up migrate-down migrate-create sync serve dev
 
 # Where integration tests keep downloaded documents. *.local is git-ignored; the scans hold personal data.
 DOWNLOAD_DIR := $(CURDIR)/downloads.local
@@ -41,6 +41,7 @@ migrate-create:
 test-integration:
 	set -a && . ./.env.local && set +a && DOCNET_DOWNLOAD_DIR=$(DOWNLOAD_DIR) \
 		go test -v -tags integrations -count=1 ./...
+	set -a && . ./.env.local && set +a && npm test
 
 # Same, logging every HTTP request and response. Responses can hold personal data: keep the output local.
 test-integration-debug:
@@ -55,7 +56,20 @@ sync:
 	set -a && . ./.env.local && set +a && \
 		go run ./cmd/suplika-sync -appeals $(APPEALS) -files $(FILES) -overlap 5m -page-size 100
 
-# Serves the GraphQL API at http://127.0.0.1:8080/graphql and GraphiQL at http://127.0.0.1:8080/, with settings from
-# .env.local and the database from db-start. Loopback only: the API has no authentication yet.
+# The server's settings beyond .env.local's DOCNET_* and SUPLIKA_DATABASE_URL. SUPLIKA_SYNC_LOOKBACK_DAYS (default 30)
+# sets how far back the first sync into an empty database goes; SUPLIKA_SYNC_OVERLAP_SECONDS (default 300) how far
+# before the newest stored appeal later syncs re-read. Either can be set in .env.local. Loopback only: the server has
+# no authentication and serves citizens' scans.
+SERVER_ENV := SUPLIKA_ADDR=127.0.0.1:8080 SUPLIKA_SYNC_PAGE_SIZE=100
+
+# Builds the front end and the server, and serves both at http://127.0.0.1:8080/, with settings from .env.local and
+# the database from db-start.
 serve:
-	set -a && . ./.env.local && set +a && go run ./cmd/suplika -addr 127.0.0.1:8080 -page-size 100
+	npm run build
+	set -a && . ./.env.local && set +a && $(SERVER_ENV) npm start
+
+# Runs the server with reloading on 127.0.0.1:8080 and Vite's dev server, which proxies /api to it, at
+# http://localhost:5173/. Ctrl-C stops both.
+dev:
+	set -a && . ./.env.local && set +a && export $(SERVER_ENV) && \
+		(npm run dev-server & server=$$!; trap 'kill $$server' EXIT; npm run dev)

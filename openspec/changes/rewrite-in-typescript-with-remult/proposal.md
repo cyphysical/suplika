@@ -24,7 +24,7 @@ the screens. The Go code and its GraphQL API are replaced rather than kept besid
 	  modification time and whether a scan is stored, and has a button that starts a sync;
 	- an appeal's screen shows its metadata and its scan.
 - Unchanged: the DocNet client's behaviour, what is read from DocNet (no personal or text fields), the store's
-  `appeals` table with Suplika's own UUIDs, scans stored once per MD5, explicit migrations, nothing written to DocNet.
+  `appeals` table with Suplika's own UUIDs, scans stored once per MD5, nothing written to DocNet.
 - Out of scope, for later changes:
 	- a debug screen with the latest and earlier sync runs, which needs run records again;
 	- refetching single appeals whose changes in DocNet do not move their modification time;
@@ -43,7 +43,8 @@ the screens. The Go code and its GraphQL API are replaced rather than kept besid
 - `docnet-sync`: the position comes from the stored appeals, and the first sync from a look-back period; runs, caps
   and recorded failures are removed; one sync at a time within the server.
 - `document-store`: the saved position, run history and failure records are removed; pending files no longer depend on
-  recorded failures; the store returns the position of its newest appeal.
+  recorded failures; the store returns the position of its newest appeal; the schema comes from the entities instead
+  of migrations.
 - `graphql-api`: removed as a whole.
 
 `unitybase-client` and `docnet-appeals` keep their requirements; only the language of the implementation changes.
@@ -51,10 +52,11 @@ the screens. The Go code and its GraphQL API are replaced rather than kept besid
 ## Impact
 
 - **New code:** a Node.js project at the repository root: DocNet client, Remult entities and backend methods, an
-  Express server, migrations, a React front end with shadcn/ui, and tests.
+  Express server, a React front end with shadcn/ui, and tests.
 - **Removed code:** all Go code, its tests and `.golangci.yml`, after the TypeScript version works.
 - **Tooling:** the Makefile targets move to the Node project; `AGENTS.md`'s Code section is rewritten for TypeScript.
-- **Database:** a new initial migration. The development database is recreated; its content is a copy of DocNet and is
+- **Database:** the schema is created from the Remult entities at startup, with no migrations. The development
+  database is recreated; its content is a copy of DocNet and is
   synced again.
 - **No authentication:** the server listens on `127.0.0.1` only, as the GraphQL server did, but it now also serves the
   scans, which hold citizens' personal data.

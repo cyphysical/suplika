@@ -40,7 +40,7 @@ One package at the repository root, laid out as in Remult's React tutorial, with
 src/
   docnet/      DocNet client: unitybase/ (UBQL, errors, file metadata, getDocument) and appeals.ts. No Remult imports.
   shared/      Remult entities and backend methods, imported by both server and client.
-  server/      Express app, Remult API, scan route, sync service, migrations, entry point.
+  server/      Express app, Remult API, scan route, sync service, entry point.
   client/      React app: routes, screens, components/ui (shadcn/ui), state names.
 ```
 
@@ -72,36 +72,37 @@ Remult entities over PostgreSQL through `createPostgresDataProvider`:
 
 - `Appeal` (`appeals`):
 	- `id`: a UUIDv7 generated in TypeScript when the appeal is first saved;
-	- `docnetId`: unique;
+	- `docnetId`: a `bigint` column through a value converter that reads it back as a number. DocNet IDs exceed 2^32,
+	  which Remult's integer fields store as `integer`, but stay far below 2^53;
 	- `regNumber` and `regDate`: null until registration;
 	- `state`, `modifiedAt` and `syncedAt`;
 	- `fileContentType`, `fileSize`, `fileMd5` and `fileRevision`: null without a document.
 
   Read-only through the API: `allowApiCrud: false`, `allowApiRead: true`. Only the sync service writes, on the
-  server. Index on `(modified_at desc, docnet_id desc)` for the list and the position.
-- `files` is not an entity. Its `bytea` content should never travel through Remult's JSON API, so the sync and the
-  scan route use the same `pg` pool directly: `md5 text primary key`, `size`, `content_type`, `content bytea` with
-  `storage external`, `stored_at`.
+  server.
+- `StoredFile` (`files`): `md5` as its ID, `size`, `contentType`, `content` and `storedAt`. `content` is a `Buffer`
+  stored as `bytea` through a value converter: `toDb` and `fromDb` pass the `Buffer` to and from `pg`, and `toJson` and
+  `fromJson` use base64, because Remult otherwise turns the `Buffer` into its JSON form before `toDb` sees it. Checked
+  with a 34 MB file: about 1 s to write and 0.4 s to read. The entity is server-only (`allowApiRead: false`, no CRUD), so scans
+  never travel through Remult's JSON API; the scan route reads them on the server.
 - The list shows whether a scan is stored. `Appeal` gets a server-computed field, `scanStored`, set with a
   `sqlExpression` of `exists (select 1 from files where md5 = file_md5)`, so the list query stays one SQL statement.
 - Alternative: keep the UUIDv7 default in PostgreSQL, as in Go. Rejected: Remult needs the ID before the insert to
   upsert by `docnetId` and return the row. Generating it in TypeScript keeps the order by creation time.
 
-### Migrations
+### Schema from the entities
 
-Remult's migrations (`remult/migrations`): the server runs `migrate()` at startup, before it listens, and
-`ensureSchema` is off, per «Schema migrated explicitly».
+The entities are the only definition of the schema. Remult's `ensureSchema`, on by default, creates missing tables
+and columns when the server starts and never drops or changes any, per «Schema created from the entities».
 
-- The first migration is generated from the entities and then edited by hand to add:
-	- the `files` table and its storage setting;
-	- the unique constraint on `docnet_id`;
-	- the list index.
-
-  Later migrations are generated, reviewed and committed.
-- The Go schema is not migrated. The development database is recreated, because its content is a copy of DocNet and
-  is synced again (see Migration Plan).
-- Alternative: node-pg-migrate with plain SQL files, as golang-migrate was. Kept as the fallback if Remult's generated
-  migrations get in the way, since it needs no Remult knowledge to review.
+- No unique constraint on `docnet_id` and no index: `ensureSchema` creates neither. Saving matches appeals by DocNet ID
+  in the sync, and only one sync runs at a time. A few thousand rows need no index.
+- IDs are `varchar` columns, and scans lose the `storage external` setting. Neither matters for the prototype.
+- A change that `ensureSchema` cannot make, such as a changed column type, means recreating the development database.
+  Its content is a copy of DocNet and is synced again.
+- The Go schema is not converted. The development database is recreated once (see Migration Plan).
+- Alternative: Remult's migrations (`remult/migrations`) or node-pg-migrate, which would keep the constraint and the
+  index. Rejected for now: a second definition of the schema to keep in step with the entities.
 
 ### Sync
 
@@ -163,8 +164,8 @@ The server's entry point reads its settings, and nothing else does:
 
 - [The server serves scans with no authentication] → it listens on `127.0.0.1` only. `SUPLIKA_ADDR` is required, so a
   wider address is a deliberate choice, and the server logs a warning when it is not a loopback address.
-- [Remult details assumed, not tried: upserts inside a transaction, `sqlExpression` fields, editing a generated
-  migration] → the first task is a spike on these with one entity. If one fails, `pg` is used directly for that part
+- [Remult details assumed, not tried: upserts inside a transaction, `sqlExpression` fields, `bytea` through a value
+  converter] → the first task is a spike on these with one entity. If one fails, `pg` is used directly for that part
   and the design is updated.
 - [Failed files are retried on every sync] → with a one-month look-back few old files are pending. The log shows
   repeat failures. A failure table is the fix if they add up.
@@ -179,7 +180,7 @@ The server's entry point reads its settings, and nothing else does:
 
 1. Build the TypeScript version beside the Go code. Nothing uses both, and they never run against the same database.
 2. Recreate the development database: `docker compose down -v` with the project's Compose file, then `make db-start`.
-   The TypeScript server's migrations create the new schema.
+   The TypeScript server creates the new schema from its entities.
 3. Run the integration tests and a sync from the screen against the test DocNet.
 4. Delete the Go code, `go.mod`, `go.sum` and `.golangci.yml`, and replace the Go Makefile targets.
 

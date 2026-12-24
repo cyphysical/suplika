@@ -45,6 +45,22 @@ and then DocNet ID, as the position a sync continues from. An empty store SHALL 
 - **WHEN** a sync reads the position of a store with no appeals
 - **THEN** it gets no position
 
+### Requirement: Schema created from the entities
+
+The store SHALL create, when the server starts, the tables and columns its record definitions need and the database
+does not have yet. It SHALL NOT drop or change existing tables or columns, so starting again keeps what is stored.
+
+#### Scenario: Second setup
+
+- **GIVEN** a database that holds synced appeals
+- **WHEN** the server starts again
+- **THEN** it starts and the appeals remain
+
+#### Scenario: Fresh database
+
+- **WHEN** the server starts against an empty database
+- **THEN** the tables for appeals and files are created
+
 ## REMOVED Requirements
 
 ### Requirement: Failed downloads recorded
@@ -65,3 +81,10 @@ again (see `docnet-sync`, «File failures do not stop the run»).
 **Reason**: The prototype keeps no records of the sync itself.
 
 **Migration**: Run history returns with the debug screen in a later change; the `sync_runs` table is not created.
+
+### Requirement: Schema migrated explicitly
+
+**Reason**: The schema is defined once, by the record definitions, and created from them at startup.
+
+**Migration**: Recreate the development database when a change cannot be made by adding tables or columns, per
+«Schema created from the entities».
