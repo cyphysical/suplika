@@ -1,8 +1,9 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { IconButton } from '@/components/IconButton'
+import { errorText } from '@/errors'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { Message, MessageContent } from '@/components/ui/message'
@@ -14,7 +15,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
-import { previewTransport } from './previewTransport'
+import { assistantModel, assistantTransport } from './assistantTransport'
 import { plannedTools, type ToolName } from './tools'
 
 /** Requests to start from, shown in an empty chat. */
@@ -26,7 +27,7 @@ const suggestions = [
 ]
 
 /** The one conversation, kept while the tab is open: closing the panel or changing pages does not end it. */
-const chat = new Chat<UIMessage>({ transport: previewTransport })
+const chat = new Chat<UIMessage>({ transport: assistantTransport })
 
 /**
  * The assistant: a chat in a panel on the right, through which the user asks Suplika to do things. Its actions are to
@@ -34,7 +35,16 @@ const chat = new Chat<UIMessage>({ transport: previewTransport })
  * answers instead.
  */
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
-  const { messages, sendMessage, status, stop, setMessages } = useChat({ chat })
+  const { messages, sendMessage, status, stop, setMessages, error } = useChat({ chat })
+  // The model that answers, null for previews; undefined until the server says.
+  const [model, setModel] = useState<string | null>()
+  useEffect(() => {
+    let current = true
+    void assistantModel().then((m) => current && setModel(m))
+    return () => {
+      current = false
+    }
+  }, [])
   const [input, setInput] = useState('')
   const busy = status === 'submitted' || status === 'streaming'
 
@@ -70,9 +80,13 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <p className="mx-3 mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-        Попередній перегляд: модель ще не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.
-      </p>
+      {model !== undefined && (
+        <p className="mx-3 mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {model === null
+            ? 'Попередній перегляд: модель не підключено. Асистент показує, які дії Супліки викликав би, але не виконує їх.'
+            : `Модель: ${model}. Даних Супліки асистент поки не бачить і дій у ній не виконує; не вводьте персональних даних громадян.`}
+        </p>
+      )}
 
       <MessageScrollerProvider>
         <MessageScroller className="flex-1">
@@ -88,6 +102,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
                 ))
               )}
               {status === 'submitted' && <p className="text-sm text-muted-foreground">Думаю…</p>}
+              {error && <p className="text-sm text-destructive">Асистент не відповів: {errorText(error)}</p>}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />

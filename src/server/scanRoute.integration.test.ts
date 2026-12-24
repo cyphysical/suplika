@@ -50,7 +50,7 @@ describe.skipIf(testDatabaseUrl === '')('scan route', () => {
     const { rows } = await t.pool.query(`select id, docnet_id from ${t.schema}.appeals`)
     for (const r of rows) ids[String(r.docnet_id)] = r.id
     server = await serve(
-      createApp({ db: t.db, controllers: [], routes: scanRoutes(t.store, new Scans(docnet, t.store, () => {})) }),
+      createApp({ db: t.db, controllers: [], routes: [scanRoutes(t.store, new Scans(docnet, t.store, () => {}))] }),
     )
   })
 

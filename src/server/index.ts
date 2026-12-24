@@ -23,6 +23,7 @@ import { CitizenImporter } from './citizenImporter.js'
 import { ExecutorImporter } from './executorImporter.js'
 import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
+import { assistantRoutes } from './assistant.js'
 import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
   const app = createApp({
     db,
     controllers: [ImportController, AppealsController, CitizensController, ExecutorsController],
-    routes: scanRoutes(store, scans),
+    routes: [scanRoutes(store, scans), assistantRoutes(s.assistant, log)],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })
 

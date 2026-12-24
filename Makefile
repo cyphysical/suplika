@@ -56,6 +56,11 @@ sync:
 	set -a && . ./.env.local && set +a && \
 		go run ./cmd/suplika-sync -appeals $(APPEALS) -files $(FILES) -overlap 5m -page-size 100
 
+# The assistant's Gemini API key comes from GEMINI_API_KEY in .env.local, as the key or as a 1Password reference
+# (op://vault/item/field), which this reads with the op CLI so the key itself is in no file. Unset, the assistant only
+# shows previews. SUPLIKA_ASSISTANT_MODEL picks another model.
+RESOLVE_SECRETS := case "$$GEMINI_API_KEY" in op://*) GEMINI_API_KEY="$$(op read "$$GEMINI_API_KEY")" || exit 1;; esac
+
 # The server's settings beyond .env.local's DOCNET_* and SUPLIKA_DATABASE_URL: SUPLIKA_PAGE_SIZE is the number of
 # appeals per DocNet request. Loopback only: the server has no authentication and serves citizens' scans.
 SERVER_ENV := SUPLIKA_ADDR=127.0.0.1:8080 SUPLIKA_PAGE_SIZE=100
@@ -64,10 +69,10 @@ SERVER_ENV := SUPLIKA_ADDR=127.0.0.1:8080 SUPLIKA_PAGE_SIZE=100
 # the database from db-start.
 serve:
 	npm run build
-	set -a && . ./.env.local && set +a && $(SERVER_ENV) npm start
+	set -a && . ./.env.local && set +a && $(RESOLVE_SECRETS) && $(SERVER_ENV) npm start
 
 # Runs the server with reloading on 127.0.0.1:8080 and Vite's dev server, which proxies /api to it, at
 # http://localhost:5173/. Ctrl-C stops both.
 dev:
-	set -a && . ./.env.local && set +a && export $(SERVER_ENV) && \
+	set -a && . ./.env.local && set +a && $(RESOLVE_SECRETS) && export $(SERVER_ENV) && \
 		(npm run dev-server & server=$$!; trap 'kill $$server' EXIT; npm run dev)

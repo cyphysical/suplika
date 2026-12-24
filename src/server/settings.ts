@@ -9,7 +9,12 @@ export interface Settings {
   port: number
   /** Appeals per DocNet request. */
   pageSize: number
+  /** The assistant's model, Google Gemini; undefined when no key is set, and the chat then answers with previews. */
+  assistant: { apiKey: string; model: string } | undefined
 }
+
+/** The assistant's model when SUPLIKA_ASSISTANT_MODEL is not set. */
+export const defaultAssistantModel = 'gemini-3.5-flash'
 
 /** Reads the settings from env, or throws an error naming every missing or invalid one. */
 export function readSettings(env: Record<string, string | undefined>): Settings {
@@ -57,6 +62,10 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     host,
     port,
     pageSize,
+    assistant:
+      (env.GEMINI_API_KEY ?? '') === ''
+        ? undefined
+        : { apiKey: env.GEMINI_API_KEY!, model: env.SUPLIKA_ASSISTANT_MODEL || defaultAssistantModel },
   }
 }
 

@@ -10,7 +10,7 @@ export interface AppConfig {
   /** Remult controllers to expose, such as the import controller. */
   controllers: ClassType<unknown>[]
   /** Extra routes under /api, mounted before Remult's. */
-  routes?: express.Router
+  routes?: express.Router[]
   /** The built front end to serve at /, with index.html for every other path; none in development. */
   clientDir?: string
 }
@@ -20,8 +20,8 @@ export function createApp(config: AppConfig): express.Express {
   const app = express()
   app.disable('x-powered-by')
 
-  if (config.routes) {
-    app.use('/api', config.routes)
+  for (const routes of config.routes ?? []) {
+    app.use('/api', routes)
   }
 
   app.use(

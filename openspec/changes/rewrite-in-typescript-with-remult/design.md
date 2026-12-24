@@ -201,8 +201,12 @@ A chat panel on the right of every page (shadcn's Message Scroller, Message, Bub
 SDK's `useChat`), through which the user asks Suplika to do things. Pages listed in `withoutAssistant` (`App.tsx`) hide
 it; none do yet, settings are meant to. The conversation lasts while the tab is open. The assistant's actions are to
 come from a local MCP server, in JavaScript, that forwards them to Suplika's server; `src/client/assistant/tools.ts`
-names the planned ones. No model is connected yet: `previewTransport` answers in its place, showing which tool a request
-would call without calling it.
+names the planned ones. The model is Google Gemini through the AI SDK (`@ai-sdk/google`): the server streams its
+replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemini-3.5-flash`),
+and `make dev` and `make serve` read the key from 1Password when the variable holds an `op://` reference. The model has
+no tools and sees none of Suplika's data, since real appeals are not sent to external models during development (README,
+«Персональні дані»); its instructions say so. Without a key, `previewTransport` answers instead, showing which tool a
+request would call without calling it.
 
 ### Settings
 
