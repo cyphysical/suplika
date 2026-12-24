@@ -3,6 +3,7 @@
  * the others are planned, and only the previews, shown when no model is connected, name them.
  */
 export const plannedTools = {
+  get_current_page: 'Яку сторінку Супліки відкрито: звернення, громадянина, виконавця або список із фільтрами',
   get_citizen: 'Показати громадянина та його звернення',
   search_executors: 'Знайти виконавців у Супліці за ПІБ або посадою',
   get_executor: 'Показати виконавця та його звернення',

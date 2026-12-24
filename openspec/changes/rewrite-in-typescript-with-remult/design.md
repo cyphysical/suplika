@@ -227,7 +227,9 @@ and `make dev` and `make serve` read the key from 1Password when the variable ho
 executor; at most 50 rows per call. It cannot change data: imports, assigning a citizen and deleting stay in the
 interface. Decided on 2026-12-24: Suplika's database holds test data during development, so it may be sent to Gemini.
 If the DocNet test instance holds copies of real citizens' data, that decision needs revisiting before the tools are
-used with it. Conversations are saved server-side in `assistant_chats`, and the panel opens the latest after a reload.
+used with it. Every message carries the open page (`src/client/assistant/pageContext.ts`: address, kind of page, the open appeal's,
+citizen's or executor's ID, a list's search and filters), and the model's `get_current_page` tool returns it, so
+«це звернення» resolves without the user naming it. Conversations are saved server-side in `assistant_chats`, and the panel opens the latest after a reload.
 Without a key, `previewTransport` answers instead, showing which tool a
 request would call without calling it.
 

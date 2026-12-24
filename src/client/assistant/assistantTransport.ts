@@ -1,4 +1,5 @@
 import { DefaultChatTransport, type ChatTransport, type UIMessage } from 'ai'
+import { pageContext } from './pageContext'
 import { previewTransport } from './previewTransport'
 
 /** What the server says about its assistant. */
@@ -25,7 +26,8 @@ export function assistantState(): Promise<AssistantState> {
   return state
 }
 
-const server = new DefaultChatTransport<UIMessage>({ api: '/api/assistant' })
+// The open page goes with every message, worked out when it is sent.
+const server = new DefaultChatTransport<UIMessage>({ api: '/api/assistant', body: () => ({ context: pageContext() }) })
 
 /** Sends the chat to the server's model when it has one, and answers with previews when it has none. */
 export const assistantTransport: ChatTransport<UIMessage> = {

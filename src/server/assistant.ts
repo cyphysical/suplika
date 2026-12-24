@@ -1,5 +1,5 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { convertToModelMessages, stepCountIs, streamText, type ToolSet, type UIMessage } from 'ai'
+import { convertToModelMessages, jsonSchema, stepCountIs, streamText, tool, type ToolSet, type UIMessage } from 'ai'
 import express from 'express'
 import { errorMessage } from './errors.js'
 
@@ -23,6 +23,7 @@ function system(today: string): string {
   return `Ти — асистент Супліки, застосунку, у якому відділ роботи зі зверненнями громадян опрацьовує звернення з Megapolis.DocNet: імпортує звернення, громадян і виконавців, переглядає скани, призначає зверненням громадян.
 Сьогодні ${today}.
 Відповідай українською, коротко й по суті.
+Користувач пише, дивлячись на сторінку Супліки. Коли питання стосується того, що відкрито («це звернення», «цей громадянин», «ці результати», «тут»), спершу виклич get_current_page, а потім потрібні інструменти за ID звідти.
 Ти маєш інструменти для читання бази Супліки: пошук і перегляд звернень, громадян і виконавців, підсумки по зверненнях. Щоб відповісти про дані, викликай їх, а не вгадуй; якщо нічого не знайдено, так і скажи. Називай звернення за реєстраційним номером, а людей за ПІБ.
 Змінювати дані ти не можеш: імпорт із DocNet, призначення громадянина й видалення поки робляться в інтерфейсі. Якщо просять щось змінити, поясни, де це зробити.`
 }
@@ -35,6 +36,22 @@ function forModel(messages: UIMessage[]): UIMessage[] {
   return messages
     .map((m) => ({ ...m, parts: m.parts.filter((p) => p.type !== 'dynamic-tool') }))
     .filter((m) => m.parts.length > 0)
+}
+
+/** The page the user has open, as the chat sent it: a JSON object of at most a few kilobytes, or undefined. */
+function pageContext(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  return JSON.stringify(value).length <= 8_000 ? (value as Record<string, unknown>) : undefined
+}
+
+/** A tool that tells the model which page the user has open when they send their message. */
+function currentPageTool(context: Record<string, unknown> | undefined) {
+  return tool({
+    description:
+      'Яку сторінку Супліки користувач зараз бачить: адресу, вид сторінки, ID відкритого звернення, громадянина чи виконавця, пошук і фільтри списку. Викликай, коли питання стосується відкритого («це», «цей», «тут», «ці результати»).',
+    inputSchema: jsonSchema<Record<string, never>>({ type: 'object', properties: {}, additionalProperties: false }),
+    execute: async () => context ?? { error: 'Чат не надіслав, яку сторінку відкрито' },
+  })
 }
 
 /**
@@ -76,6 +93,7 @@ export function assistantRoutes(
     }
     const id = body.id
     const messages = body.messages as UIMessage[]
+    const context = pageContext((body as { context?: unknown }).context)
 
     try {
       // Saved before the reply too, so a question survives a reply that fails.
@@ -83,7 +101,7 @@ export function assistantRoutes(
       const result = streamText({
         model: google(config.model),
         system: system(new Date().toISOString().slice(0, 10)),
-        tools,
+        tools: { ...tools, get_current_page: currentPageTool(context) },
         stopWhen: stepCountIs(8),
         messages: await convertToModelMessages(forModel(messages)),
         abortSignal: AbortSignal.timeout(120_000),
