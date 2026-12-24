@@ -9,8 +9,10 @@ work without asking DocNet each time.
 
 ### Requirement: Appeals stored as synced
 
-The store SHALL keep one record per appeal, keyed by its DocNet ID, holding what the DocNet client returns for it and
-the time it was last synced. Saving an appeal that is already stored SHALL replace its fields.
+The store SHALL keep one record per appeal, with an ID of Suplika's own (a UUID) and the DocNet ID it came from as a
+reference, holding what the DocNet client returns for it and the time it was last synced. Saving an appeal whose
+DocNet ID is already stored SHALL replace its fields and keep its ID. Records Suplika keeps of its own, such as sync
+runs, SHALL also have UUIDs. DocNet's IDs SHALL NOT leave the store as identifiers of Suplika's records.
 
 #### Scenario: Appeal changed in DocNet
 

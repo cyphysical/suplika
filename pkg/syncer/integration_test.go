@@ -60,7 +60,7 @@ func TestSyncFromDocNet(t *testing.T) {
 	}
 
 	start := recent[len(recent)-1].ModifiedAt.Add(-time.Second)
-	if _, err := pool.Exec(t.Context(), `insert into sync_positions (name, modified_at, last_id) values ('appeals', $1, 0)`,
+	if _, err := pool.Exec(t.Context(), `insert into sync_positions (name, modified_at, last_docnet_id) values ('appeals', $1, 0)`,
 		start); err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +100,8 @@ func TestSyncFromDocNet(t *testing.T) {
 	run2 := checkRun(t, st, id, 5)
 
 	var past int
-	if err := pool.QueryRow(t.Context(), `select count(*) from appeals where (modified_at, id) > ($1, $2)`,
-		pos1.ModifiedAt, pos1.LastID).Scan(&past); err != nil {
+	if err := pool.QueryRow(t.Context(), `select count(*) from appeals where (modified_at, docnet_id) > ($1, $2)`,
+		pos1.ModifiedAt, pos1.LastDocnetID).Scan(&past); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,7 +114,7 @@ func TestSyncFromDocNet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	moved := pos2.ModifiedAt.After(pos1.ModifiedAt) || pos2.ModifiedAt.Equal(pos1.ModifiedAt) && pos2.LastID > pos1.LastID
+	moved := pos2.ModifiedAt.After(pos1.ModifiedAt) || pos2.ModifiedAt.Equal(pos1.ModifiedAt) && pos2.LastDocnetID > pos1.LastDocnetID
 	if !moved {
 		t.Errorf("position did not move forward: %+v, then %+v", pos1, pos2)
 	}
@@ -165,16 +165,16 @@ func tempSchema(t *testing.T, dbURL string) *pgxpool.Pool {
 }
 
 // checkRun checks the run succeeded and saved at least wantAppeals appeals, and handled every pending file.
-func checkRun(t *testing.T, st *store.Store, id int64, wantAppeals int) store.Run {
+func checkRun(t *testing.T, st *store.Store, id string, wantAppeals int) store.Run {
 	t.Helper()
 
 	r, ok, err := st.Run(t.Context(), id)
 	if err != nil || !ok {
-		t.Fatalf("run %d: ok %v, err %v", id, ok, err)
+		t.Fatalf("run %s: ok %v, err %v", id, ok, err)
 	}
 
 	if r.Status != store.RunSucceeded || r.FinishedAt.IsZero() || r.AppealsSaved < wantAppeals {
-		t.Errorf("run %d: status %s, %d appeals saved, finished %v; want succeeded with at least %d", id, r.Status,
+		t.Errorf("run %s: status %s, %d appeals saved, finished %v; want succeeded with at least %d", id, r.Status,
 			r.AppealsSaved, r.FinishedAt, wantAppeals)
 	}
 
@@ -184,21 +184,21 @@ func checkRun(t *testing.T, st *store.Store, id int64, wantAppeals int) store.Ru
 	}
 
 	if len(pending) != 0 {
-		t.Errorf("after run %d: %d files still pending", id, len(pending))
+		t.Errorf("after run %s: %d files still pending", id, len(pending))
 	}
 
 	return r
 }
 
-func appealIDs(t *testing.T, pool *pgxpool.Pool) []int64 {
+func appealIDs(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 
-	rows, err := pool.Query(t.Context(), "select id from appeals order by id")
+	rows, err := pool.Query(t.Context(), "select id::text from appeals order by id")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		t.Fatal(err)
 	}

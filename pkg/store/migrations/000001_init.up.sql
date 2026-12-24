@@ -1,8 +1,10 @@
--- Suplika's store: the first schema.
+-- Suplika's store: the first schema. IDs are Suplika's own UUIDs (version 7, ordered by time); DocNet's IDs are kept
+-- only as references to the records they came from.
 
 -- Appeals as the DocNet client returns them: no personal or text fields, and no original file names.
 create table appeals (
-    id                bigint primary key,
+    id                uuid primary key default uuidv7(),
+    docnet_id         bigint      not null unique,
     reg_number        text,
     reg_date          timestamptz,
     state             text        not null,
@@ -17,7 +19,7 @@ create table appeals (
 create index appeals_modified_at on appeals (modified_at desc, id desc);
 create index appeals_file_md5 on appeals (file_md5);
 
--- File contents, once per MD5. No foreign key from appeals: metadata arrives before content.
+-- File contents, once per MD5, which is their key. No foreign key from appeals: metadata arrives before content.
 create table files (
     md5          text primary key,
     size         bigint      not null,
@@ -31,22 +33,22 @@ alter table files alter column content set storage external;
 
 -- Files that could not be stored, per appeal and MD5, so later runs skip them.
 create table file_failures (
-    appeal_id bigint      not null,
+    appeal_id uuid        not null references appeals on delete cascade,
     md5       text        not null,
     reason    text        not null,
     failed_at timestamptz not null,
     primary key (appeal_id, md5)
 );
 
--- Where each walk stopped: the modification time and ID of the last record it saved.
+-- Where each walk over DocNet stopped: the modification time and DocNet ID of the last record it saved.
 create table sync_positions (
-    name        text primary key,
-    modified_at timestamptz not null,
-    last_id     bigint      not null
+    name           text primary key,
+    modified_at    timestamptz not null,
+    last_docnet_id bigint      not null
 );
 
 create table sync_runs (
-    id            bigserial primary key,
+    id            uuid primary key default uuidv7(),
     trigger       text        not null,
     options       jsonb       not null,
     status        text        not null,
@@ -57,3 +59,5 @@ create table sync_runs (
     files_failed  int         not null default 0,
     error         text
 );
+
+create index sync_runs_started_at on sync_runs (started_at desc, id desc);

@@ -33,13 +33,13 @@ type Source interface {
 type Store interface {
 	TryLock(ctx context.Context) (unlock func(), ok bool, err error)
 	InterruptRuns(ctx context.Context) (int64, error)
-	StartRun(ctx context.Context, trigger string, options json.RawMessage) (int64, error)
-	FinishRun(ctx context.Context, id int64, runErr error) error
+	StartRun(ctx context.Context, trigger string, options json.RawMessage) (string, error)
+	FinishRun(ctx context.Context, id string, runErr error) error
 	Position(ctx context.Context, name string) (store.Position, bool, error)
-	SaveAppeals(ctx context.Context, runID int64, name string, appeals []store.Appeal, pos store.Position) error
+	SaveAppeals(ctx context.Context, runID, name string, appeals []store.Appeal, pos store.Position) error
 	PendingFiles(ctx context.Context, limit int) ([]store.PendingFile, error)
-	StoreFile(ctx context.Context, runID int64, info store.FileInfo, content []byte) error
-	RecordFileFailure(ctx context.Context, runID, appealID int64, md5, reason string) error
+	StoreFile(ctx context.Context, runID string, info store.FileInfo, content []byte) error
+	RecordFileFailure(ctx context.Context, runID, appealID, md5, reason string) error
 }
 
 // Options control one sync. All are required; there are no defaults.
@@ -81,57 +81,80 @@ func New(src Source, st Store) *Syncer {
 	return &Syncer{src: src, st: st}
 }
 
-// Run records a run started by trigger (such as "command" or "api"), syncs appeals and then their files, and records
-// the outcome. It returns the run's ID, with the error that stopped it if any. A run left recorded as running by a
-// process that died is marked interrupted first. Run fails with ErrAlreadyRunning, recording nothing, while another
-// sync holds the lock.
-func (s *Syncer) Run(ctx context.Context, trigger string, o Options) (int64, error) {
-	if err := o.validate(); err != nil {
-		return 0, err
-	}
-
-	unlock, ok, err := s.st.TryLock(ctx)
+// Run starts a sync like Start and waits for it to end. It returns the run's ID, with the error that stopped it if
+// any.
+func (s *Syncer) Run(ctx context.Context, trigger string, o Options) (string, error) {
+	id, done, err := s.Start(ctx, trigger, o)
 	if err != nil {
-		return 0, err
+		return id, err
 	}
 
-	if !ok {
-		return 0, ErrAlreadyRunning
-	}
+	return id, <-done
+}
 
-	defer unlock()
-
-	if _, err := s.st.InterruptRuns(ctx); err != nil {
-		return 0, err
+// Start takes the sync lock, records a run started by trigger (such as "command" or "api"), and returns its ID at
+// once. The sync itself, appeals and then their files, goes on in a goroutine until it ends or ctx is cancelled; its
+// outcome is recorded on the run and sent on done, which is then closed. A run left recorded as running by a process
+// that died is marked interrupted first. Start fails with ErrAlreadyRunning, recording nothing, while another sync
+// holds the lock.
+func (s *Syncer) Start(ctx context.Context, trigger string, o Options) (id string, done <-chan error, err error) {
+	if err := o.validate(); err != nil {
+		return "", nil, err
 	}
 
 	options, err := json.Marshal(o)
 	if err != nil {
-		return 0, fmt.Errorf("syncer: encoding options: %w", err)
+		return "", nil, fmt.Errorf("syncer: encoding options: %w", err)
 	}
 
-	id, err := s.st.StartRun(ctx, trigger, options)
+	unlock, ok, err := s.st.TryLock(ctx)
 	if err != nil {
-		return 0, err
+		return "", nil, err
 	}
 
-	runErr := s.SyncAppeals(ctx, id, o)
-	if runErr == nil {
-		runErr = s.SyncFiles(ctx, id, o)
+	if !ok {
+		return "", nil, ErrAlreadyRunning
 	}
 
-	// Record the outcome even when ctx was cancelled, which is then the outcome.
-	if err := s.st.FinishRun(context.WithoutCancel(ctx), id, runErr); err != nil {
-		return id, errors.Join(runErr, err)
+	if _, err := s.st.InterruptRuns(ctx); err != nil {
+		unlock()
+
+		return "", nil, err
 	}
 
-	return id, runErr
+	id, err = s.st.StartRun(ctx, trigger, options)
+	if err != nil {
+		unlock()
+
+		return "", nil, err
+	}
+
+	ch := make(chan error, 1)
+
+	go func() {
+		defer close(ch)
+		defer unlock()
+
+		runErr := s.SyncAppeals(ctx, id, o)
+		if runErr == nil {
+			runErr = s.SyncFiles(ctx, id, o)
+		}
+
+		// Record the outcome even when ctx was cancelled, which is then the outcome.
+		if err := s.st.FinishRun(context.WithoutCancel(ctx), id, runErr); err != nil {
+			runErr = errors.Join(runErr, err)
+		}
+
+		ch <- runErr
+	}()
+
+	return id, ch, nil
 }
 
 // SyncAppeals saves, for the run with the given ID, the appeals modified after the saved position less o.Overlap, in
 // order of modification time and then ID, and advances the position with each page. Callers other than Run must hold
 // the store's sync lock.
-func (s *Syncer) SyncAppeals(ctx context.Context, runID int64, o Options) error {
+func (s *Syncer) SyncAppeals(ctx context.Context, runID string, o Options) error {
 	if err := o.validate(); err != nil {
 		return err
 	}
@@ -153,7 +176,7 @@ func (s *Syncer) SyncAppeals(ctx context.Context, runID int64, o Options) error 
 // walk is one pass over appeals in modification order.
 type walk struct {
 	s     *Syncer
-	runID int64
+	runID string
 	o     Options
 	pos   store.Position
 	// saved is the position the previous run saved. Appeals at or before it are re-reads and do not count toward
@@ -176,10 +199,10 @@ func (w *walk) run(ctx context.Context) error {
 			}
 
 			page, err := w.s.src.ListAppeals(ctx, docnet.AppealQuery{
-				Limit: limit, Order: docnet.OldestFirst, ModifiedAt: w.pos.ModifiedAt, AfterID: w.pos.LastID,
+				Limit: limit, Order: docnet.OldestFirst, ModifiedAt: w.pos.ModifiedAt, AfterID: w.pos.LastDocnetID,
 			})
 			if err != nil {
-				return fmt.Errorf("syncer: listing appeals at %s after ID %d: %w", w.pos.ModifiedAt, w.pos.LastID, err)
+				return fmt.Errorf("syncer: listing appeals at %s after ID %d: %w", w.pos.ModifiedAt, w.pos.LastDocnetID, err)
 			}
 
 			if err := w.save(ctx, page); err != nil {
@@ -237,7 +260,7 @@ func (w *walk) save(ctx context.Context, page []docnet.Appeal) error {
 	}
 
 	last := page[len(page)-1]
-	pos := store.Position{ModifiedAt: last.ModifiedAt, LastID: last.ID}
+	pos := store.Position{ModifiedAt: last.ModifiedAt, LastDocnetID: last.ID}
 
 	if err := w.s.st.SaveAppeals(ctx, w.runID, appealsWalk, appeals, pos); err != nil {
 		return err
@@ -246,7 +269,7 @@ func (w *walk) save(ctx context.Context, page []docnet.Appeal) error {
 	w.pos, w.started = pos, true
 
 	for _, a := range page {
-		if a.ModifiedAt.After(w.saved.ModifiedAt) || a.ModifiedAt.Equal(w.saved.ModifiedAt) && a.ID > w.saved.LastID {
+		if a.ModifiedAt.After(w.saved.ModifiedAt) || a.ModifiedAt.Equal(w.saved.ModifiedAt) && a.ID > w.saved.LastDocnetID {
 			w.counted++
 		}
 	}
@@ -255,7 +278,7 @@ func (w *walk) save(ctx context.Context, page []docnet.Appeal) error {
 }
 
 func storeAppeal(a docnet.Appeal) store.Appeal {
-	sa := store.Appeal{ID: a.ID, RegNumber: a.RegNumber, RegDate: a.RegDate, State: a.State, ModifiedAt: a.ModifiedAt}
+	sa := store.Appeal{DocnetID: a.ID, RegNumber: a.RegNumber, RegDate: a.RegDate, State: a.State, ModifiedAt: a.ModifiedAt}
 	if f := a.File; f != nil {
 		sa.File = &store.FileInfo{ContentType: f.ContentType, Size: f.Size, MD5: f.MD5, Revision: f.Revision}
 	}

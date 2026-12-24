@@ -11,14 +11,16 @@ import (
 
 // PendingFile is an appeal's main document whose content is not stored and has not failed for this MD5.
 type PendingFile struct {
-	AppealID int64
+	AppealID string
+	// DocnetID is the appeal's ID in DocNet, to download the file by.
+	DocnetID int64
 	File     FileInfo
 }
 
 // PendingFiles returns up to limit pending files, for the most recently modified appeals first.
 func (s *Store) PendingFiles(ctx context.Context, limit int) ([]PendingFile, error) {
 	rows, err := s.pool.Query(ctx, `
-		select a.id, a.file_content_type, a.file_size, a.file_md5, a.file_revision
+		select a.id, a.docnet_id, a.file_content_type, a.file_size, a.file_md5, a.file_revision
 		from appeals a
 		where a.file_md5 is not null
 			and not exists (select 1 from files f where f.md5 = a.file_md5)
@@ -32,7 +34,7 @@ func (s *Store) PendingFiles(ctx context.Context, limit int) ([]PendingFile, err
 	pending, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (PendingFile, error) {
 		var p PendingFile
 
-		err := row.Scan(&p.AppealID, &p.File.ContentType, &p.File.Size, &p.File.MD5, &p.File.Revision)
+		err := row.Scan(&p.AppealID, &p.DocnetID, &p.File.ContentType, &p.File.Size, &p.File.MD5, &p.File.Revision)
 
 		return p, err
 	})
@@ -45,7 +47,7 @@ func (s *Store) PendingFiles(ctx context.Context, limit int) ([]PendingFile, err
 
 // StoreFile saves content under info.MD5 and counts it as stored by the run, in one transaction. Content already
 // stored under that MD5 is kept as it is.
-func (s *Store) StoreFile(ctx context.Context, runID int64, info FileInfo, content []byte) error {
+func (s *Store) StoreFile(ctx context.Context, runID string, info FileInfo, content []byte) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			insert into files (md5, size, content_type, content, stored_at) values ($1, $2, $3, $4, $5)
@@ -67,7 +69,7 @@ func (s *Store) StoreFile(ctx context.Context, runID int64, info FileInfo, conte
 
 // RecordFileFailure records why the appeal's file with the given MD5 could not be stored, and counts it as failed by
 // the run, in one transaction.
-func (s *Store) RecordFileFailure(ctx context.Context, runID, appealID int64, md5, reason string) error {
+func (s *Store) RecordFileFailure(ctx context.Context, runID, appealID, md5, reason string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			insert into file_failures (appeal_id, md5, reason, failed_at) values ($1, $2, $3, $4)
@@ -81,7 +83,7 @@ func (s *Store) RecordFileFailure(ctx context.Context, runID, appealID int64, md
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("store: recording failure of appeal %d file %s: %w", appealID, md5, err)
+		return fmt.Errorf("store: recording failure of appeal %s file %s: %w", appealID, md5, err)
 	}
 
 	return nil

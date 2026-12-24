@@ -21,7 +21,8 @@ times, and its main document if it has one.
 
 ### Requirement: One appeal by ID
 
-The API SHALL return one stored appeal by its DocNet ID, or null when it is not stored.
+The API SHALL return one stored appeal by Suplika's ID for it, a UUID, or null when there is none. An ID that is not a
+UUID, such as a DocNet ID, SHALL be an error.
 
 #### Scenario: Unknown appeal
 

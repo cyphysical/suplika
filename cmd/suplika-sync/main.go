@@ -87,14 +87,14 @@ func run() error {
 	o := syncer.Options{PageSize: *pageSize, MaxAppeals: *maxAppeals, MaxFiles: *maxFiles, Overlap: *overlap}
 	id, runErr := syncer.New(client, st).Run(ctx, "command", o)
 
-	if id != 0 {
+	if id != "" {
 		r, ok, err := st.Run(context.WithoutCancel(ctx), id)
 		if err != nil {
 			return errors.Join(runErr, err)
 		}
 
 		if ok {
-			fmt.Printf("run %d %s in %s: %d appeals saved, %d files stored, %d files failed\n", r.ID, r.Status,
+			fmt.Printf("run %s %s in %s: %d appeals saved, %d files stored, %d files failed\n", r.ID, r.Status,
 				r.FinishedAt.Sub(r.StartedAt).Round(time.Millisecond), r.AppealsSaved, r.FilesStored, r.FilesFailed)
 		}
 	}

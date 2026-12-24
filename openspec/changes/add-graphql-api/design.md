@@ -30,8 +30,12 @@
   shows up as a startup panic instead of a compile error.
 - Alternative: REST with JSON. Possible, but the front end will want appeals with their documents, runs and status in
   varying combinations, which GraphQL serves without new endpoints.
-- Generated code lives in `pkg/api/generated` and is committed; `go generate ./pkg/api` regenerates it. golangci-lint
-  skips generated files by default.
+- Generated code is committed; `go generate ./pkg/api` regenerates it. The executable schema goes to
+  `pkg/api/generated`, the API's types to `pkg/api/model`. golangci-lint skips generated files by default.
+- The store keeps its own types; resolvers map them to the API's with explicit `toModel` functions. Sharing one set of
+  types was considered and dropped: the store's shapes follow the tables, the API's follow the schema.
+- Nested objects (`Appeal.document`, `SyncStatus.running`) have their own resolvers, so a parent doesn't assemble them
+  and a query that doesn't ask for them doesn't read them.
 
 ### Schema
 
@@ -55,7 +59,7 @@ input StartSyncInput { maxAppeals: Int!, maxFiles: Int!, overlapSeconds: Int! }
 type AppealConnection { nodes: [Appeal!]!, endCursor: String, hasNextPage: Boolean! }
 
 type Appeal {
-  id: ID!                 # DocNet ID as a string: IDs exceed 2^32 and JSON clients differ on 64-bit integers
+  id: ID!                 # Suplika's UUID; DocNet's ID stays in the store
   regNumber: String
   regDate: Time
   state: String!
@@ -71,7 +75,7 @@ type Document {
 enum DocumentState { STORED PENDING FAILED }
 
 type SyncStatus {
-  positionModifiedAt: Time, positionID: ID
+  positionModifiedAt: Time
   appeals: Int!, filesStored: Int!, filesPending: Int!, filesFailed: Int!
   running: SyncRun
 }

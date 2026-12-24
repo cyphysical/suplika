@@ -78,7 +78,10 @@ func (s *Store) Migrate(ctx context.Context) error {
 
 // Appeal is an appeal as stored: what the DocNet client returns for it, without personal or text fields.
 type Appeal struct {
-	ID int64
+	// ID is Suplika's own ID, a UUID the store assigns on the first save; SaveAppeals ignores it.
+	ID string
+	// DocnetID is the ID of the record in DocNet the appeal was synced from. Saving matches appeals by it.
+	DocnetID int64
 	// RegNumber is empty and RegDate zero while the appeal is not registered.
 	RegNumber  string
 	RegDate    time.Time
@@ -98,16 +101,17 @@ type FileInfo struct {
 	Revision    int
 }
 
-// Position is where a walk over records stopped: the modification time and ID of the last record it saved.
+// Position is where a walk over DocNet's records stopped: the modification time and DocNet ID of the last record it
+// saved.
 type Position struct {
-	ModifiedAt time.Time
-	LastID     int64
+	ModifiedAt   time.Time
+	LastDocnetID int64
 }
 
 // Position returns the saved position of the walk called name; ok is false when there is none.
 func (s *Store) Position(ctx context.Context, name string) (pos Position, ok bool, err error) {
-	err = s.pool.QueryRow(ctx, `select modified_at, last_id from sync_positions where name = $1`, name).
-		Scan(&pos.ModifiedAt, &pos.LastID)
+	err = s.pool.QueryRow(ctx, `select modified_at, last_docnet_id from sync_positions where name = $1`, name).
+		Scan(&pos.ModifiedAt, &pos.LastDocnetID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Position{}, false, nil
 	}
@@ -121,7 +125,7 @@ func (s *Store) Position(ctx context.Context, name string) (pos Position, ok boo
 
 // SaveAppeals upserts appeals, saves pos as the position of the walk called name, and adds the number of appeals to
 // the run's count, all in one transaction.
-func (s *Store) SaveAppeals(ctx context.Context, runID int64, name string, appeals []Appeal, pos Position) error {
+func (s *Store) SaveAppeals(ctx context.Context, runID, name string, appeals []Appeal, pos Position) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		now := time.Now()
 
@@ -135,22 +139,23 @@ func (s *Store) SaveAppeals(ctx context.Context, runID int64, name string, appea
 			}
 
 			batch.Queue(`
-				insert into appeals (id, reg_number, reg_date, state, modified_at, file_content_type, file_size,
+				insert into appeals (docnet_id, reg_number, reg_date, state, modified_at, file_content_type, file_size,
 					file_md5, file_revision, synced_at)
 				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-				on conflict (id) do update set reg_number = excluded.reg_number, reg_date = excluded.reg_date,
+				on conflict (docnet_id) do update set reg_number = excluded.reg_number, reg_date = excluded.reg_date,
 					state = excluded.state, modified_at = excluded.modified_at,
 					file_content_type = excluded.file_content_type, file_size = excluded.file_size,
 					file_md5 = excluded.file_md5, file_revision = excluded.file_revision,
 					synced_at = excluded.synced_at`,
-				a.ID, nullString(a.RegNumber), nullTime(a.RegDate), a.State, a.ModifiedAt, contentType, size, md5,
+				a.DocnetID, nullString(a.RegNumber), nullTime(a.RegDate), a.State, a.ModifiedAt, contentType, size, md5,
 				revision, now)
 		}
 
 		batch.Queue(`
-			insert into sync_positions (name, modified_at, last_id) values ($1, $2, $3)
-			on conflict (name) do update set modified_at = excluded.modified_at, last_id = excluded.last_id`,
-			name, pos.ModifiedAt, pos.LastID)
+			insert into sync_positions (name, modified_at, last_docnet_id) values ($1, $2, $3)
+			on conflict (name) do update set modified_at = excluded.modified_at,
+				last_docnet_id = excluded.last_docnet_id`,
+			name, pos.ModifiedAt, pos.LastDocnetID)
 		batch.Queue(`update sync_runs set appeals_saved = appeals_saved + $2 where id = $1`, runID, len(appeals))
 
 		return tx.SendBatch(ctx, batch).Close()
@@ -160,41 +165,6 @@ func (s *Store) SaveAppeals(ctx context.Context, runID int64, name string, appea
 	}
 
 	return nil
-}
-
-// Appeal returns the stored appeal with the given ID; ok is false when it is not stored.
-func (s *Store) Appeal(ctx context.Context, id int64) (a Appeal, ok bool, err error) {
-	var regNumber, contentType, md5 *string
-	var regDate *time.Time
-	var size *int64
-	var revision *int
-
-	err = s.pool.QueryRow(ctx, `
-		select id, reg_number, reg_date, state, modified_at, file_content_type, file_size, file_md5, file_revision,
-			synced_at
-		from appeals where id = $1`, id).
-		Scan(&a.ID, &regNumber, &regDate, &a.State, &a.ModifiedAt, &contentType, &size, &md5, &revision, &a.SyncedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Appeal{}, false, nil
-	}
-
-	if err != nil {
-		return Appeal{}, false, fmt.Errorf("store: reading appeal %d: %w", id, err)
-	}
-
-	if regNumber != nil {
-		a.RegNumber = *regNumber
-	}
-
-	if regDate != nil {
-		a.RegDate = *regDate
-	}
-
-	if md5 != nil {
-		a.File = &FileInfo{ContentType: deref(contentType), Size: deref(size), MD5: *md5, Revision: deref(revision)}
-	}
-
-	return a, true, nil
 }
 
 func nullString(s string) *string {

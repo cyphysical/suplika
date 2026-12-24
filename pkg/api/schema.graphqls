@@ -1,0 +1,106 @@
+"""
+Suplika's API over its own store: appeals synced from DocNet, and the syncs themselves.
+"""
+scalar Time
+
+type Query {
+  "Stored appeals, newest modified first. first is at most 100; after is the endCursor of the previous page."
+  appeals(first: Int!, after: String): AppealConnection!
+  "One stored appeal by its ID, or null when there is none."
+  appeal(id: ID!): Appeal
+  "Where the sync stands: its saved position, what is stored, and the run in progress."
+  syncStatus: SyncStatus!
+  "The most recent sync runs, newest first. last is at most 100."
+  syncRuns(last: Int!): [SyncRun!]!
+  "One sync run by ID, or null when there is none. Poll it to follow a run."
+  syncRun(id: ID!): SyncRun
+}
+
+type Mutation {
+  """
+  Starts a sync in the background and returns its run at once. Fails while another sync is running, whether started
+  here or by the sync command.
+  """
+  startSync(input: StartSyncInput!): SyncRun!
+}
+
+input StartSyncInput {
+  "Most appeals to save past the saved position; 0 for no limit."
+  maxAppeals: Int!
+  "Most files to download; 0 for no limit."
+  maxFiles: Int!
+  "How far before the saved position to re-read, in seconds."
+  overlapSeconds: Int!
+}
+
+type AppealConnection {
+  nodes: [Appeal!]!
+  "Pass as after to get the next page; null when the page is empty."
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+type Appeal {
+  "Suplika's ID for the appeal, a UUID. DocNet's own ID is kept in the store only, for syncing."
+  id: ID!
+  "Null while the appeal is not registered."
+  regNumber: String
+  regDate: Time
+  "Workflow state in DocNet, such as ONCONSIDERATION."
+  state: String!
+  modifiedAt: Time!
+  "When Suplika last saved the appeal."
+  syncedAt: Time!
+  "The main document (scan), or null when the appeal has none."
+  document: Document
+}
+
+type Document {
+  contentType: String!
+  size: Int!
+  md5: String!
+  revision: Int!
+  state: DocumentState!
+  "Why the file could not be stored, when state is FAILED."
+  failureReason: String
+}
+
+enum DocumentState {
+  STORED
+  PENDING
+  FAILED
+}
+
+type SyncStatus {
+  "Modification time of the last appeal saved; null before the first sync."
+  positionModifiedAt: Time
+  appeals: Int!
+  filesStored: Int!
+  filesPending: Int!
+  filesFailed: Int!
+  "The run recorded as running, or null."
+  running: SyncRun
+}
+
+type SyncRun {
+  id: ID!
+  "What started the run: api or command."
+  trigger: String!
+  status: SyncRunStatus!
+  maxAppeals: Int!
+  maxFiles: Int!
+  overlapSeconds: Int!
+  startedAt: Time!
+  finishedAt: Time
+  appealsSaved: Int!
+  filesStored: Int!
+  filesFailed: Int!
+  error: String
+}
+
+enum SyncRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  INTERRUPTED
+}

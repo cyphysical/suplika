@@ -3,11 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // RunStatus is the outcome of a sync run, or RunRunning while it goes on.
@@ -22,7 +19,7 @@ const (
 
 // Run is the record of one sync run. The counts grow while it runs.
 type Run struct {
-	ID      int64
+	ID      string
 	Trigger string
 	// Options are the options the run was started with, as JSON.
 	Options    json.RawMessage
@@ -81,21 +78,21 @@ func (s *Store) InterruptRuns(ctx context.Context) (int64, error) {
 }
 
 // StartRun records a new running run and returns its ID.
-func (s *Store) StartRun(ctx context.Context, trigger string, options json.RawMessage) (int64, error) {
-	var id int64
+func (s *Store) StartRun(ctx context.Context, trigger string, options json.RawMessage) (string, error) {
+	var id string
 
 	err := s.pool.QueryRow(ctx, `
 		insert into sync_runs (trigger, options, status, started_at) values ($1, $2, $3, $4) returning id`,
 		trigger, options, RunRunning, time.Now()).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("store: starting a run: %w", err)
+		return "", fmt.Errorf("store: starting a run: %w", err)
 	}
 
 	return id, nil
 }
 
 // FinishRun records the run's outcome: succeeded if runErr is nil, failed with runErr's message otherwise.
-func (s *Store) FinishRun(ctx context.Context, id int64, runErr error) error {
+func (s *Store) FinishRun(ctx context.Context, id string, runErr error) error {
 	status, message := RunSucceeded, (*string)(nil)
 	if runErr != nil {
 		status = RunFailed
@@ -105,31 +102,8 @@ func (s *Store) FinishRun(ctx context.Context, id int64, runErr error) error {
 
 	if _, err := s.pool.Exec(ctx, `update sync_runs set status = $2, finished_at = $3, error = $4 where id = $1`,
 		id, status, time.Now(), message); err != nil {
-		return fmt.Errorf("store: finishing run %d: %w", id, err)
+		return fmt.Errorf("store: finishing run %s: %w", id, err)
 	}
 
 	return nil
-}
-
-// Run returns the run with the given ID; ok is false when there is none.
-func (s *Store) Run(ctx context.Context, id int64) (r Run, ok bool, err error) {
-	var finishedAt *time.Time
-	var message *string
-
-	err = s.pool.QueryRow(ctx, `
-		select id, trigger, options, status, started_at, finished_at, appeals_saved, files_stored, files_failed, error
-		from sync_runs where id = $1`, id).
-		Scan(&r.ID, &r.Trigger, &r.Options, &r.Status, &r.StartedAt, &finishedAt, &r.AppealsSaved, &r.FilesStored,
-			&r.FilesFailed, &message)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Run{}, false, nil
-	}
-
-	if err != nil {
-		return Run{}, false, fmt.Errorf("store: reading run %d: %w", id, err)
-	}
-
-	r.FinishedAt, r.Error = deref(finishedAt), deref(message)
-
-	return r, true, nil
 }

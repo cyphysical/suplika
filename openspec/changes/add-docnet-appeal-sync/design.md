@@ -15,7 +15,7 @@
 
 **Goals:**
 
-- A store and a syncer whose shape survives into production: keyed by DocNet IDs and file MD5s, resumable, idempotent.
+- A store and a syncer whose shape survives into production: keyed by Suplika's own UUIDs with DocNet IDs as references, and by file MD5s; resumable, idempotent.
 - A prototype small enough to run on a laptop, through explicit caps.
 
 **Non-Goals:**
@@ -79,19 +79,21 @@ never move forward; a unit test covers it.
 ### Schema
 
 ```sql
-appeals(id bigint primary key, reg_number text, reg_date timestamptz, state text not null,
+appeals(id uuid primary key default uuidv7(), docnet_id bigint not null unique, reg_number text, reg_date timestamptz, state text not null,
         modified_at timestamptz not null, file_content_type text, file_size bigint, file_md5 text,
         file_revision int, synced_at timestamptz not null)
 files(md5 text primary key, size bigint not null, content_type text not null, content bytea not null,
       stored_at timestamptz not null)          -- content: STORAGE EXTERNAL, PDFs barely compress
-file_failures(appeal_id bigint, md5 text, reason text not null, failed_at timestamptz not null,
+file_failures(appeal_id uuid references appeals, md5 text, reason text not null, failed_at timestamptz not null,
               primary key (appeal_id, md5))
-sync_positions(name text primary key, modified_at timestamptz not null, last_id bigint not null)
-sync_runs(id bigserial primary key, trigger text not null, options jsonb not null, status text not null,
+sync_positions(name text primary key, modified_at timestamptz not null, last_docnet_id bigint not null)
+sync_runs(id uuid primary key default uuidv7(), trigger text not null, options jsonb not null, status text not null,
           started_at timestamptz not null, finished_at timestamptz, appeals_saved int not null,
           files_stored int not null, files_failed int not null, error text)
 ```
 
+- IDs: Suplika assigns its own UUIDs (version 7, ordered by creation time) and keeps DocNet's ID only as a reference,
+  so nothing outside the store depends on DocNet's numbering, and records from other sources can share the tables.
 - A pending appeal: `file_md5` set, no `files` row with that MD5, no `file_failures` row for `(id, file_md5)`.
 - No foreign key from `appeals.file_md5` to `files`: metadata arrives before content.
 - Versioned with [golang-migrate](https://github.com/golang-migrate/migrate): numbered up and down files in

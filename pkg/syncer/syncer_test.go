@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -106,15 +107,15 @@ func (s *fakeStore) InterruptRuns(context.Context) (int64, error) {
 	return n, nil
 }
 
-func (s *fakeStore) StartRun(_ context.Context, trigger string, options json.RawMessage) (int64, error) {
-	id := int64(len(s.runs) + 1)
+func (s *fakeStore) StartRun(_ context.Context, trigger string, options json.RawMessage) (string, error) {
+	id := strconv.Itoa(len(s.runs) + 1)
 	s.runs = append(s.runs, store.Run{ID: id, Trigger: trigger, Options: options, Status: store.RunRunning})
 
 	return id, nil
 }
 
-func (s *fakeStore) FinishRun(_ context.Context, id int64, runErr error) error {
-	r := &s.runs[id-1]
+func (s *fakeStore) FinishRun(_ context.Context, id string, runErr error) error {
+	r := s.run(id)
 	r.Status = store.RunSucceeded
 
 	if runErr != nil {
@@ -132,12 +133,13 @@ func (s *fakeStore) Position(context.Context, string) (store.Position, bool, err
 	return *s.pos, true, nil
 }
 
-func (s *fakeStore) SaveAppeals(_ context.Context, runID int64, _ string, appeals []store.Appeal,
+func (s *fakeStore) SaveAppeals(_ context.Context, runID, _ string, appeals []store.Appeal,
 	pos store.Position,
 ) error {
 	for _, a := range appeals {
-		s.appeals[a.ID] = a
-		s.saves[a.ID]++
+		a.ID = fmt.Sprintf("appeal-%d", a.DocnetID)
+		s.appeals[a.DocnetID] = a
+		s.saves[a.DocnetID]++
 	}
 
 	s.pos = &pos
@@ -158,38 +160,39 @@ func (s *fakeStore) PendingFiles(_ context.Context, limit int) ([]store.PendingF
 			continue
 		}
 
-		if _, ok := s.failures[fmt.Sprintf("%d/%s", a.ID, a.File.MD5)]; ok {
+		if _, ok := s.failures[a.ID+"/"+a.File.MD5]; ok {
 			continue
 		}
 
-		out = append(out, store.PendingFile{AppealID: a.ID, File: *a.File})
+		out = append(out, store.PendingFile{AppealID: a.ID, DocnetID: a.DocnetID, File: *a.File})
 	}
 
-	slices.SortFunc(out, func(a, b store.PendingFile) int { return cmp.Compare(a.AppealID, b.AppealID) })
+	slices.SortFunc(out, func(a, b store.PendingFile) int { return cmp.Compare(a.DocnetID, b.DocnetID) })
 
 	return out[:min(len(out), limit)], nil
 }
 
-func (s *fakeStore) StoreFile(_ context.Context, runID int64, info store.FileInfo, content []byte) error {
+func (s *fakeStore) StoreFile(_ context.Context, runID string, info store.FileInfo, content []byte) error {
 	s.files[info.MD5] = content
 	s.run(runID).FilesStored++
 
 	return nil
 }
 
-func (s *fakeStore) RecordFileFailure(_ context.Context, runID, appealID int64, md5, reason string) error {
-	s.failures[fmt.Sprintf("%d/%s", appealID, md5)] = reason
+func (s *fakeStore) RecordFileFailure(_ context.Context, runID, appealID, md5, reason string) error {
+	s.failures[appealID+"/"+md5] = reason
 	s.run(runID).FilesFailed++
 
 	return nil
 }
 
-func (s *fakeStore) run(id int64) *store.Run {
-	if id < 1 || int(id) > len(s.runs) {
+func (s *fakeStore) run(id string) *store.Run {
+	i, err := strconv.Atoi(id)
+	if err != nil || i < 1 || i > len(s.runs) {
 		return &store.Run{} // SyncAppeals and SyncFiles called without a recorded run
 	}
 
-	return &s.runs[id-1]
+	return &s.runs[i-1]
 }
 
 // appeals returns n appeals with IDs from firstID, modified at t, plus one second per appeal if step is set.
@@ -217,13 +220,13 @@ func TestSharedModificationTime(t *testing.T) {
 	t.Run("one run saves each appeal once", func(t *testing.T) {
 		st := newFakeStore()
 
-		if err := syncer.New(src, st).SyncAppeals(t.Context(), 0, opts(0, 0)); err != nil {
+		if err := syncer.New(src, st).SyncAppeals(t.Context(), "", opts(0, 0)); err != nil {
 			t.Fatal(err)
 		}
 
 		assertSavedOnce(t, st, 270)
 
-		want := store.Position{ModifiedAt: t0.Add(20 * time.Second), LastID: 1020}
+		want := store.Position{ModifiedAt: t0.Add(20 * time.Second), LastDocnetID: 1020}
 		if *st.pos != want {
 			t.Errorf("position %+v, want %+v", *st.pos, want)
 		}
@@ -233,7 +236,7 @@ func TestSharedModificationTime(t *testing.T) {
 		st := newFakeStore()
 		s := syncer.New(src, st)
 
-		if err := s.SyncAppeals(t.Context(), 0, opts(120, 0)); err != nil {
+		if err := s.SyncAppeals(t.Context(), "", opts(120, 0)); err != nil {
 			t.Fatal(err)
 		}
 
@@ -241,15 +244,15 @@ func TestSharedModificationTime(t *testing.T) {
 			t.Fatalf("first run saved %d appeals, want 120", len(st.appeals))
 		}
 
-		if want := (store.Position{ModifiedAt: t0, LastID: 120}); *st.pos != want {
+		if want := (store.Position{ModifiedAt: t0, LastDocnetID: 120}); *st.pos != want {
 			t.Errorf("position after the first run %+v, want %+v", *st.pos, want)
 		}
 
-		if err := s.SyncAppeals(t.Context(), 0, opts(120, 0)); err != nil {
+		if err := s.SyncAppeals(t.Context(), "", opts(120, 0)); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := s.SyncAppeals(t.Context(), 0, opts(120, 0)); err != nil {
+		if err := s.SyncAppeals(t.Context(), "", opts(120, 0)); err != nil {
 			t.Fatal(err)
 		}
 
@@ -262,7 +265,7 @@ func TestSharedModificationTime(t *testing.T) {
 
 		// The overlap reaches back over all 250 appeals at t0, more than the cap; runs must still move forward.
 		for range 3 {
-			if err := s.SyncAppeals(t.Context(), 0, opts(120, time.Minute)); err != nil {
+			if err := s.SyncAppeals(t.Context(), "", opts(120, time.Minute)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -278,13 +281,13 @@ func TestNothingChanged(t *testing.T) {
 	st := newFakeStore()
 	s := syncer.New(src, st)
 
-	if err := s.SyncAppeals(t.Context(), 0, opts(0, 0)); err != nil {
+	if err := s.SyncAppeals(t.Context(), "", opts(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 
 	before := *st.pos
 
-	if err := s.SyncAppeals(t.Context(), 0, opts(0, 0)); err != nil {
+	if err := s.SyncAppeals(t.Context(), "", opts(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -313,15 +316,15 @@ func TestSyncFiles(t *testing.T) {
 	st := newFakeStore()
 	s := syncer.New(src, st)
 
-	if err := s.SyncAppeals(t.Context(), 0, opts(0, 0)); err != nil {
+	if err := s.SyncAppeals(t.Context(), "", opts(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := s.SyncFiles(t.Context(), 0, opts(0, 0)); err != nil {
+	if err := s.SyncFiles(t.Context(), "", opts(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 
-	if reason := st.failures["1/0123456789abcdef0123456789abcdef"]; reason != "not found" {
+	if reason := st.failures["appeal-1/0123456789abcdef0123456789abcdef"]; reason != "not found" {
 		t.Errorf("appeal 1: failure %q, want %q", reason, "not found")
 	}
 
@@ -348,7 +351,7 @@ func TestRunRecords(t *testing.T) {
 			t.Fatalf("Run: got %v, want access denied", err)
 		}
 
-		r := st.runs[id-1]
+		r := *st.run(id)
 		if r.Status != store.RunFailed || r.AppealsSaved != 100 || r.Error == "" {
 			t.Errorf("run %+v: want failed, 100 appeals saved and the error", r)
 		}
@@ -356,7 +359,7 @@ func TestRunRecords(t *testing.T) {
 
 	t.Run("leftover running run becomes interrupted", func(t *testing.T) {
 		st := newFakeStore()
-		st.runs = []store.Run{{ID: 1, Status: store.RunRunning}}
+		st.runs = []store.Run{{ID: "1", Status: store.RunRunning}}
 
 		id, err := syncer.New(&fakeSource{}, st).Run(t.Context(), "test", opts(0, 0))
 		if err != nil {
@@ -367,8 +370,8 @@ func TestRunRecords(t *testing.T) {
 			t.Errorf("leftover run: status %s, want interrupted", st.runs[0].Status)
 		}
 
-		if st.runs[id-1].Status != store.RunSucceeded {
-			t.Errorf("new run: status %s, want succeeded", st.runs[id-1].Status)
+		if st.run(id).Status != store.RunSucceeded {
+			t.Errorf("new run: status %s, want succeeded", st.run(id).Status)
 		}
 	})
 
@@ -418,4 +421,82 @@ func assertSavedOnce(t *testing.T, st *fakeStore, want int) {
 			t.Errorf("appeal %d saved %d times, want once", id, n)
 		}
 	}
+}
+
+// blockingSource blocks every listing until release is closed or ctx is cancelled, then serves no appeals.
+type blockingSource struct {
+	syncer.Source
+	started chan struct{} // closed when the first listing begins
+	release chan struct{}
+	once    sync.Once
+}
+
+func newBlockingSource() *blockingSource {
+	return &blockingSource{Source: &fakeSource{}, started: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (b *blockingSource) ListAppeals(ctx context.Context, q docnet.AppealQuery) ([]docnet.Appeal, error) {
+	b.once.Do(func() { close(b.started) })
+
+	select {
+	case <-b.release:
+		return b.Source.ListAppeals(ctx, q)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestStart(t *testing.T) {
+	t.Run("second start during a run", func(t *testing.T) {
+		src, st := newBlockingSource(), newFakeStore()
+		s := syncer.New(src, st)
+
+		id, done, err := s.Start(t.Context(), "api", opts(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		<-src.started
+
+		if _, _, err := s.Start(t.Context(), "api", opts(0, 0)); !errors.Is(err, syncer.ErrAlreadyRunning) {
+			t.Fatalf("second Start: got %v, want ErrAlreadyRunning", err)
+		}
+
+		close(src.release)
+
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+
+		if len(st.runs) != 1 || st.run(id).Status != store.RunSucceeded {
+			t.Errorf("runs %+v: want only the first, succeeded", st.runs)
+		}
+	})
+
+	t.Run("cancelled context fails the run", func(t *testing.T) {
+		src, st := newBlockingSource(), newFakeStore()
+		ctx, cancel := context.WithCancel(t.Context())
+
+		id, done, err := syncer.New(src, st).Start(ctx, "api", opts(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		<-src.started
+		cancel()
+
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("got %v, want context.Canceled", err)
+		}
+
+		if r := *st.run(id); r.Status != store.RunFailed || r.Error == "" {
+			t.Errorf("run %+v: want failed with the cancellation", r)
+		}
+
+		if unlock, ok, _ := st.TryLock(t.Context()); !ok {
+			t.Error("the lock is still held after the run ended")
+		} else {
+			unlock()
+		}
+	})
 }

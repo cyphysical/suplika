@@ -13,7 +13,7 @@ import (
 // first, checks each against its recorded size and MD5, and stores it. A file DocNet does not have, or that does not
 // match, is recorded as failed and the run goes on; any other error stops it. Callers other than Run must hold the
 // store's sync lock.
-func (s *Syncer) SyncFiles(ctx context.Context, runID int64, o Options) error {
+func (s *Syncer) SyncFiles(ctx context.Context, runID string, o Options) error {
 	if err := o.validate(); err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func (s *Syncer) SyncFiles(ctx context.Context, runID int64, o Options) error {
 
 		// Every pending file is stored or recorded as failed below, so the next page holds new ones.
 		for _, p := range pending {
-			content, err := s.download(ctx, p.AppealID)
+			content, err := s.download(ctx, p.DocnetID)
 			if err == nil {
 				err = docnet.VerifyFile(content, docnet.FileMeta{Size: p.File.Size, MD5: p.File.MD5})
 			}
@@ -50,7 +50,7 @@ func (s *Syncer) SyncFiles(ctx context.Context, runID int64, o Options) error {
 			case errors.Is(err, docnet.ErrIntegrity):
 				err = s.st.RecordFileFailure(ctx, runID, p.AppealID, p.File.MD5, err.Error())
 			default:
-				return fmt.Errorf("syncer: file of appeal %d: %w", p.AppealID, err)
+				return fmt.Errorf("syncer: file of DocNet appeal %d: %w", p.DocnetID, err)
 			}
 
 			if err != nil {
@@ -66,8 +66,8 @@ func (s *Syncer) SyncFiles(ctx context.Context, runID int64, o Options) error {
 	}
 }
 
-func (s *Syncer) download(ctx context.Context, appealID int64) ([]byte, error) {
-	body, err := s.src.AppealDocument(ctx, appealID)
+func (s *Syncer) download(ctx context.Context, docnetID int64) ([]byte, error) {
+	body, err := s.src.AppealDocument(ctx, docnetID)
 	if err != nil {
 		return nil, err
 	}

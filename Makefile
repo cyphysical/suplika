@@ -1,4 +1,4 @@
-.PHONY: lint test-integration test-integration-debug db-start db-stop migrate-up migrate-down migrate-create sync
+.PHONY: lint test-integration test-integration-debug db-start db-stop migrate-up migrate-down migrate-create sync serve
 
 # Where integration tests keep downloaded documents. *.local is git-ignored; the scans hold personal data.
 DOWNLOAD_DIR := $(CURDIR)/downloads.local
@@ -54,3 +54,8 @@ FILES := 50
 sync:
 	set -a && . ./.env.local && set +a && \
 		go run ./cmd/suplika-sync -appeals $(APPEALS) -files $(FILES) -overlap 5m -page-size 100
+
+# Serves the GraphQL API at http://127.0.0.1:8080/graphql and GraphiQL at http://127.0.0.1:8080/, with settings from
+# .env.local and the database from db-start. Loopback only: the API has no authentication yet.
+serve:
+	set -a && . ./.env.local && set +a && go run ./cmd/suplika -addr 127.0.0.1:8080 -page-size 100
