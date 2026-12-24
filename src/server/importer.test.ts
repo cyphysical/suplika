@@ -45,6 +45,14 @@ class FakeSource implements Source {
     return []
   }
 
+  async appealsByIds(ids: number[]): Promise<Appeal[]> {
+    return this.appeals.filter((a) => ids.includes(a.id))
+  }
+
+  async resolutionsOf(): Promise<[]> {
+    return []
+  }
+
   appeals: Appeal[] = []
   queries: AppealQuery[] = []
 
@@ -70,6 +78,10 @@ class FakeStore implements ImportStore {
     return undefined
   }
 
+  async appealDocnetIds(ids: string[]): Promise<number[]> {
+    return [...this.appeals.values()].filter((a) => ids.includes(a.id)).map((a) => a.docnetId)
+  }
+
   appeals = new Map<number, StoredAppeal>()
   saves = 0
 
@@ -80,7 +92,9 @@ class FakeStore implements ImportStore {
   async saveAppeals(appeals: AppealRecord[]): Promise<void> {
     this.saves++
     for (const a of appeals) {
-      this.appeals.set(a.docnetId, { ...a, id: this.appeals.get(a.docnetId)?.id ?? `uuid-${a.docnetId}` })
+      const { resolutions, ...fields } = a
+      void resolutions
+      this.appeals.set(a.docnetId, { ...fields, id: this.appeals.get(a.docnetId)?.id ?? `uuid-${a.docnetId}` })
     }
   }
 }

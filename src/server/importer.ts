@@ -3,6 +3,7 @@ import type {
   Appeal as DocnetAppeal,
   AppealQuery,
   Executor as DocnetExecutor,
+  Resolution as DocnetResolution,
 } from '../docnet/index.js'
 import {
   periods,
@@ -11,13 +12,15 @@ import {
   type ListedAppeal,
   type Period,
 } from '../shared/ImportController.js'
-import type { AppealRecord, CitizenRecord, ExecutorRecord, StoredAppeal } from './store.js'
+import type { AppealRecord, CitizenRecord, ExecutorRecord, ResolutionRecord, StoredAppeal } from './store.js'
 
 /** What listing reads from DocNet. The DocNet client satisfies it; tests use a fake. */
 export interface Source {
   listAppeals(q: AppealQuery, signal?: AbortSignal): Promise<DocnetAppeal[]>
   citizensByIds(ids: number[], signal?: AbortSignal): Promise<DocnetCitizen[]>
   executorsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetExecutor[]>
+  appealsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetAppeal[]>
+  resolutionsOf(appealIds: number[], signal?: AbortSignal): Promise<DocnetResolution[]>
 }
 
 /** What the import reads from and writes to the store. The Store satisfies it; tests use a fake. */
@@ -27,6 +30,7 @@ export interface ImportStore {
   saveCitizens(citizens: CitizenRecord[]): Promise<void>
   saveExecutors(executors: ExecutorRecord[]): Promise<void>
   executorDocnetId(executorId: string): Promise<number | undefined>
+  appealDocnetIds(ids: string[]): Promise<number[]>
 }
 
 /** The message an import fails with when it selects an appeal the latest listing does not hold. */
@@ -99,6 +103,29 @@ export function appealRecord(a: DocnetAppeal): AppealRecord {
       a.file === undefined
         ? null
         : { contentType: a.file.contentType, size: a.file.size, md5: a.file.md5, revision: a.file.revision },
+  }
+}
+
+/** The resolution as the store keeps it. */
+export function resolutionRecord(r: DocnetResolution): ResolutionRecord {
+  return {
+    docnetId: r.id,
+    docnetParentExecutorId: r.parentExecutorId ?? null,
+    state: r.state,
+    text: r.text ?? null,
+    executionTerm: r.executionTerm ?? null,
+    signer: r.signer ?? null,
+    signedAt: r.signedAt ?? null,
+    madeAt: r.madeAt ?? null,
+    executors: r.executors.map((x) => ({
+      docnetId: x.id,
+      role: x.role,
+      responsible: x.responsible,
+      docnetPersonId: x.personId ?? null,
+      name: x.caption ?? null,
+      state: x.state ?? null,
+      executedAt: x.executedAt ?? null,
+    })),
   }
 }
 
@@ -228,23 +255,58 @@ export class Importer implements ImportApi {
       throw new Error(staleListing)
     }
 
-    // The citizens first, so the appeals can be assigned to them; refreshed from DocNet as they are now.
-    const records = selected as AppealRecord[]
+    await this.#save(selected as AppealRecord[])
+    this.#o.log(`import: imported ${selected.length} appeals`)
+
+    return { imported: selected.length, appeals: await this.#listed() }
+  }
+
+  refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }> {
+    const run = this.#imports.then(() => this.#refresh(appealIds))
+    this.#imports = run.catch(() => {})
+    return run
+  }
+
+  async #refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }> {
+    const docnetIds = await this.#store.appealDocnetIds([...new Set(appealIds)])
+    const appeals = await this.#src.appealsByIds(docnetIds)
+    await this.#save(appeals.map(appealRecord))
+    const missing = docnetIds.length - appeals.length
+    this.#o.log(`import: refreshed ${appeals.length} appeals${missing > 0 ? `, ${missing} not found in DocNet` : ''}`)
+
+    return { refreshed: appeals.length, missing }
+  }
+
+  /**
+   * Saves appeals as DocNet has them now, with their citizens, executors and resolutions read afresh. The citizens and
+   * executors go first, so the appeals can be linked to them.
+   */
+  async #save(records: AppealRecord[]): Promise<void> {
     const citizenIds = [...new Set(records.flatMap((a) => (a.docnetCitizenId === null ? [] : [a.docnetCitizenId])))]
     for (let i = 0; i < citizenIds.length; i += 500) {
       const citizens = await this.#src.citizensByIds(citizenIds.slice(i, i + 500))
       await this.#store.saveCitizens(citizens.map(citizenRecord))
     }
-    // And the executors, refreshed too.
-    const executorIds = [...new Set(records.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId])))]
+    // Resolutions change without changing their appeal, so they are always read again.
+    const resolutions = await this.#src.resolutionsOf(records.map((a) => a.docnetId))
+    const byAppeal = new Map<number, DocnetResolution[]>()
+    for (const r of resolutions) byAppeal.set(r.appealId, [...(byAppeal.get(r.appealId) ?? []), r])
+
+    // Everyone executing the appeals or named in their resolutions, refreshed, so resolutions link to executors.
+    const executorIds = [
+      ...new Set([
+        ...records.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId])),
+        ...resolutions.flatMap((r) => r.executors.flatMap((x) => (x.personId === undefined ? [] : [x.personId]))),
+      ]),
+    ]
     for (let i = 0; i < executorIds.length; i += 500) {
       const executors = await this.#src.executorsByIds(executorIds.slice(i, i + 500))
       await this.#store.saveExecutors(executors.map(executorRecord))
     }
-    await this.#store.saveAppeals(records)
-    this.#o.log(`import: imported ${selected.length} appeals`)
 
-    return { imported: selected.length, appeals: await this.#listed() }
+    await this.#store.saveAppeals(
+      records.map((a) => ({ ...a, resolutions: (byAppeal.get(a.docnetId) ?? []).map(resolutionRecord) })),
+    )
   }
 
   /** The latest listing with each appeal's status against the store as it is now. */

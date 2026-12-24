@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
 import { EntityLink } from '@/components/EntityLink'
+import { ResolutionsCell } from '@/resolutions'
 import type { Appeal } from '../shared/Appeal'
 
 /** An appeal's name in a table, for screen readers. */
@@ -47,6 +48,7 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     header: 'Стан',
     cell: ({ row }) => <Badge variant="secondary">{stateName(row.original.state)}</Badge>,
   },
+  { id: 'resolutions', header: 'Резолюції', cell: ({ row }) => <ResolutionsCell appeal={row.original} /> },
   { id: 'appealType', header: 'Тип', cell: ({ row }) => row.original.appealType ?? '' },
   {
     id: 'executor',

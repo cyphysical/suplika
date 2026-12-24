@@ -109,6 +109,21 @@ export class Appeal {
   })
   citizenName: string | null = null
 
+  /** How many resolutions the appeal has, the head's and the delegations under it. */
+  @Fields.integer({
+    sqlExpression: () => '(select count(*) from resolutions r where r.appeal_id = appeals.id)',
+  })
+  resolutionCount = 0
+
+  /** The state of the appeal's first top-level resolution, such as NEW or SIGNED; null when it has none. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () =>
+      '(select r.state from resolutions r where r.appeal_id = appeals.id and r.parent_executor_id is null ' +
+      'order by r.position limit 1)',
+  })
+  resolutionState: string | null = null
+
   /** The main document's metadata; all null when the appeal has none. */
   @Fields.string({ dbName: 'file_content_type', allowNull: true })
   fileContentType: string | null = null

@@ -10,6 +10,8 @@
 	  about DocNet, constraints, known unknowns about the solution, next steps.
 	- `docs/process.md`: how the department handles appeals today, as described by the department, and open questions
 	  about that process. It describes the process as it is, not plans or priorities.
+	- `DECISIONS.md`: every product and design decision and planned idea, one line each with why, enough to rebuild the
+	  product. Add a line whenever a decision is made or changed; details go in the design it links to.
 - **Only informative text.** Keep a sentence only if it states a fact, a decision, a constraint or an open question that
   could inform a decision. No slogans, buzzwords, filler labels or meta sentences about the document itself.
 - **Sources.** Mark each fact or idea that comes from the department with its source: «ТЗ» (the department's

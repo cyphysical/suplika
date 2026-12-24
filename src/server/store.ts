@@ -2,6 +2,8 @@ import { Remult, type ClassType, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { Resolution, ResolutionExecutor } from '../shared/Resolution.js'
+import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
 import { AssistantChat } from './AssistantChat.js'
 import { OcrText } from './OcrText.js'
@@ -9,7 +11,17 @@ import { CorrectedText } from './CorrectedText.js'
 import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
-export const entities = [Appeal, Citizen, Executor, StoredFile, AssistantChat, OcrText, CorrectedText]
+export const entities = [
+  Appeal,
+  Citizen,
+  Executor,
+  Resolution,
+  ResolutionExecutor,
+  StoredFile,
+  AssistantChat,
+  OcrText,
+  CorrectedText,
+]
 
 /** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
@@ -27,6 +39,33 @@ export interface AppealRecord {
   docnetCitizenId: number | null
   /** The DocNet ID of the person executing the appeal. */
   docnetExecutorId: number | null
+  /** Every resolution on the appeal, in DocNet's order; undefined to keep the stored ones. */
+  resolutions?: ResolutionRecord[]
+}
+
+/** A resolution as imports save it, with DocNet's IDs to rebuild the tree. */
+export interface ResolutionRecord {
+  docnetId: number
+  /** The DocNet ID of the executor entry it delegates from; null for a top-level one. */
+  docnetParentExecutorId: number | null
+  state: string
+  text: string | null
+  /** YYYY-MM-DD. */
+  executionTerm: string | null
+  signer: string | null
+  signedAt: Date | null
+  madeAt: Date | null
+  executors: {
+    docnetId: number
+    role: string
+    responsible: boolean
+    /** The person in DocNet; their executor must be saved first. */
+    docnetPersonId: number | null
+    /** DocNet's caption, kept only when no person is named. */
+    name: string | null
+    state: string | null
+    executedAt: Date | null
+  }[]
 }
 
 /** A stored executor: Suplika's ID and the fields imports compare. */
@@ -169,7 +208,17 @@ export class Store {
           },
         })),
       )
+      await replaceResolutions(remult, appeals)
     })
+  }
+
+  /** Returns the DocNet IDs of the stored appeals with these Suplika IDs. */
+  async appealDocnetIds(ids: string[]): Promise<number[]> {
+    if (ids.length === 0) {
+      return []
+    }
+
+    return (await new Remult(this.#db).repo(Appeal).find({ where: { id: { $in: ids } } })).map((a) => a.docnetId)
   }
 
   /** Returns the stored appeals with the given DocNet IDs, in no particular order. */
@@ -219,6 +268,8 @@ export class Store {
       const appeals = remult.repo(Appeal)
       const doomed = await appeals.find({ where: { id: { $in: ids } } })
       deleted = await appeals.deleteMany({ where: { id: { $in: doomed.map((a) => a.id) } } })
+      await remult.repo(ResolutionExecutor).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
+      await remult.repo(Resolution).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
 
       const md5s = [...new Set(doomed.flatMap((a) => (a.fileMd5 === null ? [] : [a.fileMd5])))]
       const stillUsed = new Set((await appeals.find({ where: { fileMd5: { $in: md5s } } })).map((a) => a.fileMd5))
@@ -284,6 +335,12 @@ export class Store {
     await this.#db.transaction(async (tx) => {
       const remult = new Remult(tx)
       await remult.repo(Appeal).updateMany({ where: { executorId: { $in: ids } }, set: { executorId: null } })
+      // Resolutions keep naming them, as text.
+      for (const e of await remult.repo(Executor).find({ where: { id: { $in: ids } } })) {
+        await remult
+          .repo(ResolutionExecutor)
+          .updateMany({ where: { executorId: e.id }, set: { executorId: null, unit: e.fullName } })
+      }
       deleted = await remult.repo(Executor).deleteMany({ where: { id: { $in: ids } } })
     })
 
@@ -496,4 +553,85 @@ export const citizenFieldNames = [
 
 function citizenFields(c: Citizen): CitizenRecord {
   return Object.fromEntries(citizenFieldNames.map((k) => [k, c[k]])) as unknown as CitizenRecord
+}
+
+/**
+ * Replaces the stored resolutions of the appeals that carry them with what DocNet has now. The tree is rebuilt from
+ * DocNet's IDs: a delegation points at the executor entry it comes from, under Suplika's new IDs.
+ */
+async function replaceResolutions(remult: Remult, appeals: AppealRecord[]): Promise<void> {
+  const withResolutions = appeals.filter((a) => a.resolutions !== undefined)
+  if (withResolutions.length === 0) {
+    return
+  }
+
+  const stored = await remult
+    .repo(Appeal)
+    .find({ where: { docnetId: { $in: withResolutions.map((a) => a.docnetId) } } })
+  const appealIds = new Map(stored.map((a) => [a.docnetId, a.id]))
+  const ids = [...appealIds.values()]
+  await remult.repo(ResolutionExecutor).deleteMany({ where: { appealId: { $in: ids } } })
+  await remult.repo(Resolution).deleteMany({ where: { appealId: { $in: ids } } })
+
+  const personIds = [
+    ...new Set(
+      withResolutions.flatMap((a) =>
+        a.resolutions!.flatMap((r) =>
+          r.executors.flatMap((x) => (x.docnetPersonId === null ? [] : [x.docnetPersonId])),
+        ),
+      ),
+    ),
+  ]
+  const people = new Map(
+    personIds.length === 0
+      ? []
+      : (await remult.repo(Executor).find({ where: { docnetId: { $in: personIds } } })).map((e) => [e.docnetId, e.id]),
+  )
+
+  const resolutions: Partial<Resolution>[] = []
+  const executors: Partial<ResolutionExecutor>[] = []
+  for (const a of withResolutions) {
+    const appealId = appealIds.get(a.docnetId)!
+    // Every executor entry's new ID first, so delegations can point at them.
+    const executorIds = new Map(a.resolutions!.flatMap((r) => r.executors.map((x) => [x.docnetId, uuidv7()])))
+    a.resolutions!.forEach((r, position) => {
+      const id = uuidv7()
+      resolutions.push({
+        id,
+        appealId,
+        parentExecutorId:
+          r.docnetParentExecutorId === null ? null : (executorIds.get(r.docnetParentExecutorId) ?? null),
+        position,
+        state: r.state,
+        text: r.text,
+        executionTerm: r.executionTerm,
+        signer: r.signer,
+        signedAt: r.signedAt,
+        madeAt: r.madeAt,
+      })
+      // The responsible executor first, then by role.
+      const order = ['MAIN', 'COEXECUTOR', 'CONTROLLER', 'INFO']
+      const rank = (x: ResolutionRecord['executors'][number]) =>
+        (x.responsible ? 0 : 10) + (order.includes(x.role) ? order.indexOf(x.role) : order.length)
+      ;[...r.executors]
+        .sort((x, y) => rank(x) - rank(y))
+        .forEach((x, i) =>
+          executors.push({
+            id: executorIds.get(x.docnetId)!,
+            resolutionId: id,
+            appealId,
+            position: i,
+            role: x.role,
+            responsible: x.responsible,
+            executorId: x.docnetPersonId === null ? null : (people.get(x.docnetPersonId) ?? null),
+            unit: x.docnetPersonId === null ? x.name : null,
+            state: x.state,
+            executedAt: x.executedAt,
+          }),
+        )
+    })
+  }
+
+  if (resolutions.length > 0) await remult.repo(Resolution).insert(resolutions)
+  if (executors.length > 0) await remult.repo(ResolutionExecutor).insert(executors)
 }

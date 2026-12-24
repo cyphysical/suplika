@@ -63,8 +63,8 @@ export interface EntityTableProps<T extends RowData> {
   title?: ReactNode
   /** After the search, such as selects. */
   filters?: ReactNode
-  /** At the toolbar's end, such as the import. */
-  actions?: ReactNode
+  /** At the toolbar's end, such as the import; a function to act on the selected rows, by ID, as well. */
+  actions?: ReactNode | ((selected: string[]) => ReactNode)
   /** Why the data did not load. */
   error?: string
   footer?: ReactNode
@@ -148,7 +148,7 @@ export function EntityTable<T extends RowData>({
               onClick={() => setConfirming(true)}
             />
           )}
-          {actions}
+          {typeof actions === 'function' ? actions(selected) : actions}
         </div>
       </div>
 

@@ -1,10 +1,9 @@
-import { DownloadIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult, type EntityFilter } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { EntityTable } from '@/components/EntityTable'
-import { IconButton } from '@/components/IconButton'
+import { AppealsDocnetButton } from '@/components/RefreshButton'
 import { Pager } from '@/components/Pager'
 import { appealDeletion } from '@/deletions'
 import { errorText } from '@/errors'
@@ -94,13 +93,14 @@ export function AppealsPage() {
         }}
         columnVisibility={columnVisibility}
         onColumnVisibilityChange={setColumnVisibility}
-        actions={
-          <IconButton
-            label="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
-            icon={<DownloadIcon />}
-            onClick={() => setImporting(true)}
+        actions={(selected) => (
+          <AppealsDocnetButton
+            selected={selected}
+            importLabel="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
+            onImport={() => setImporting(true)}
+            onRefreshed={reload}
           />
-        }
+        )}
         footer={
           <Pager
             total={total}

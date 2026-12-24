@@ -1,11 +1,11 @@
-import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
+import { ArrowLeftIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { EntityTable } from '@/components/EntityTable'
+import { AppealsDocnetButton } from '@/components/RefreshButton'
 import { appealDeletion } from '@/deletions'
-import { IconButton } from '@/components/IconButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
 import { formatDateTime } from '@/format'
@@ -117,13 +117,14 @@ export function ExecutorPage() {
         empty="У Супліці звернень цього виконавця немає. Отримайте їх з DocNet."
         deletion={appealDeletion}
         onDeleted={() => setReloads((n) => n + 1)}
-        actions={
-          <IconButton
-            label="Отримати звернення виконавця з DocNet і вибрати, які імпортувати"
-            icon={<DownloadIcon />}
-            onClick={() => setImporting(true)}
+        actions={(selected) => (
+          <AppealsDocnetButton
+            selected={selected}
+            importLabel="Отримати звернення виконавця з DocNet і вибрати, які імпортувати"
+            onImport={() => setImporting(true)}
+            onRefreshed={() => setReloads((n) => n + 1)}
           />
-        }
+        )}
       />
 
       <ImportDialog

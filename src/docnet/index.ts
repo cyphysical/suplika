@@ -15,6 +15,8 @@ export {
   type AppealQuery,
   type DocnetConfig,
   type Executor,
+  type Resolution,
+  type ResolutionExecutor,
 } from './appeals.js'
 export {
   AccessDeniedError,

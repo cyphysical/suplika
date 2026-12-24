@@ -85,6 +85,45 @@ export interface Executor {
   positions: string[]
 }
 
+/**
+ * A resolution on an appeal (doc_resolution): the head's, which assigns the appeal, or an executor's, which passes
+ * their part on to others. Every resolution belongs to one appeal.
+ */
+export interface Resolution {
+  id: number
+  /** The appeal's DocNet ID. */
+  appealId: number
+  /** The executor entry (doc_executor) of the resolution this one delegates from; undefined for a top-level one. */
+  parentExecutorId: number | undefined
+  /** The workflow state (mi_wfState): NEW for a draft, then SIGNED, then CLOSED. */
+  state: string
+  text: string | undefined
+  /** The deadline as a day in Kyiv, YYYY-MM-DD. */
+  executionTerm: string | undefined
+  /** Who signs it, as DocNet captions their position. */
+  signer: string | undefined
+  signedAt: Date | undefined
+  madeAt: Date | undefined
+  /** The people and units it assigns, from all its items (a simple resolution has one). */
+  executors: ResolutionExecutor[]
+}
+
+/** Someone a resolution assigns (doc_executor). */
+export interface ResolutionExecutor {
+  id: number
+  /** MAIN, COEXECUTOR, CONTROLLER or INFO (enum DOC_EXECUTORROLE). */
+  role: string
+  /** Whether they answer for the item. */
+  responsible: boolean
+  /** The person (org_employee) who performed it, or else who is planned; undefined for a unit without a person. */
+  personId: number | undefined
+  /** As DocNet captions them. */
+  caption: string | undefined
+  /** The workflow state, such as ONEXECUTION, EXECUTED or DELEGATED. */
+  state: string | undefined
+  executedAt: Date | undefined
+}
+
 /** DocNet's register of citizens. */
 export const citizenEntity = 'cdn_person'
 
@@ -168,6 +207,88 @@ export class DocnetClient {
     const rows = await repo.select(signal)
 
     return this.#withResolutionExecutors(rows.map(appealFromRow), signal)
+  }
+
+  /** Returns the appeals with these IDs that the account can see, in no particular order. */
+  async appealsByIds(ids: number[], signal?: AbortSignal): Promise<Appeal[]> {
+    const rows: Row[] = []
+    for (let i = 0; i < ids.length; i += inBatch) {
+      rows.push(
+        ...(await this.#conn
+          .repository(appealEntity)
+          .attrs(...appealAttrs)
+          .where('ID', 'in', ids.slice(i, i + inBatch))
+          .select(signal)),
+      )
+    }
+
+    return this.#withResolutionExecutors(rows.map(appealFromRow), signal)
+  }
+
+  /** Returns every resolution on the appeals with these IDs, each with the executors of its items. */
+  async resolutionsOf(appealIds: number[], signal?: AbortSignal): Promise<Resolution[]> {
+    const select = async (entity: string, attrs: readonly string[], attr: string, ids: number[]) => {
+      const rows: Row[] = []
+      for (let i = 0; i < ids.length; i += inBatch) {
+        rows.push(
+          ...(await this.#conn
+            .repository(entity)
+            .attrs(...attrs)
+            .where(attr, 'in', ids.slice(i, i + inBatch))
+            .orderBy('ID')
+            .select(signal)),
+        )
+      }
+      return rows
+    }
+
+    const resolutions = await select('doc_resolution', resolutionAttrs, 'docID', appealIds)
+    const items = await select(
+      'doc_resolutionitem',
+      ['ID', 'resolutionID'],
+      'resolutionID',
+      resolutions.map((r) => idAttr(r, 'ID')!),
+    )
+    const resolutionOfItem = new Map(items.map((i) => [idAttr(i, 'ID')!, idAttr(i, 'resolutionID')!]))
+    const executors = await select('doc_executor', resolutionExecutorAttrs, 'execItemID', [...resolutionOfItem.keys()])
+
+    const byResolution = new Map<number, ResolutionExecutor[]>()
+    for (const x of executors) {
+      const resolution = resolutionOfItem.get(idAttr(x, 'execItemID')!)
+      if (resolution === undefined) continue
+      const performed = idAttr(x, 'orgUnitEOSID.employeeID')
+      const list = byResolution.get(resolution) ?? []
+      list.push({
+        id: idAttr(x, 'ID')!,
+        role: stringAttr(x, 'execRole') ?? '',
+        responsible: value(x, 'respForExecItem') === true || value(x, 'respForExecItem') === 1,
+        personId: performed ?? idAttr(x, 'plannedOrgUnitEOSID.employeeID'),
+        caption:
+          (performed !== undefined
+            ? stringAttr(x, 'orgUnitEOSID.caption')
+            : (stringAttr(x, 'plannedOrgUnitCaption') ?? stringAttr(x, 'plannedOrgUnitEOSID.caption'))) ??
+          stringAttr(x, 'orgUnitID.caption'),
+        state: stringAttr(x, 'mi_wfState'),
+        executedAt: timeAttr(x, 'executionDate'),
+      })
+      byResolution.set(resolution, list)
+    }
+
+    return resolutions.map((r) => {
+      const id = idAttr(r, 'ID')!
+      return {
+        id,
+        appealId: idAttr(r, 'docID')!,
+        parentExecutorId: idAttr(r, 'parentExecutorID'),
+        state: stringAttr(r, 'mi_wfState') ?? '',
+        text: text(stringAttr(r, 'shortText')),
+        executionTerm: dayAttr(r, 'executionTerm'),
+        signer: stringAttr(r, 'signerID.caption'),
+        signedAt: timeAttr(r, 'signDate'),
+        madeAt: timeAttr(r, 'makeDate'),
+        executors: byResolution.get(id) ?? [],
+      }
+    })
   }
 
   /**
@@ -438,10 +559,27 @@ function queryRepository(q: AppealQuery, r: Repository): Repository {
 /** How many IDs one `in` condition carries: DocNet answers HTTP 500 to a few hundred. */
 const inBatch = 100
 
-/** A resolution executor's attributes, to tell the person responsible for an appeal. */
+/** A resolution's attributes. */
+const resolutionAttrs = [
+  'ID',
+  'docID',
+  'parentExecutorID',
+  'mi_wfState',
+  'shortText',
+  'executionTerm',
+  'signerID.caption',
+  'signDate',
+  'makeDate',
+] as const
+
+/** A resolution executor's attributes. */
 const resolutionExecutorAttrs = [
   'ID',
   'execItemID',
+  'execRole',
+  'mi_wfState',
+  'executionDate',
+  'orgUnitID.caption',
   'respForExecItem',
   'orgUnitEOSID.employeeID',
   'orgUnitEOSID.caption',

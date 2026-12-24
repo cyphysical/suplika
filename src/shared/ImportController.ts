@@ -35,6 +35,7 @@ export interface ListedAppeal {
 export interface ImportApi {
   list(period: Period, executorId?: string): Promise<ListedAppeal[]>
   importSelected(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }>
+  refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }>
 }
 
 /** Lists appeals in DocNet for import and imports the selected ones. The methods run on the server. */
@@ -58,6 +59,15 @@ export class ImportController {
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'import' })
   static async importSelected(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }> {
     return api().importSelected(docnetIds)
+  }
+
+  /**
+   * Reads the stored appeals with these Suplika IDs from DocNet again, with their resolutions, citizens and
+   * executors, whatever their modification time. Returns how many it refreshed and how many DocNet no longer shows.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'import' })
+  static async refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }> {
+    return api().refresh(appealIds)
   }
 }
 

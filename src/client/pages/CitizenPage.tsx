@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { EntityTable } from '@/components/EntityTable'
+import { RefreshButton } from '@/components/RefreshButton'
 import { appealDeletion } from '@/deletions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
@@ -133,6 +134,16 @@ export function CitizenPage() {
         empty="У Супліці звернень цього громадянина немає."
         deletion={appealDeletion}
         onDeleted={() => setReloads((n) => n + 1)}
+        actions={(selected) =>
+          selected.length > 0 && (
+            <RefreshButton
+              variant="default"
+              appealIds={selected}
+              label={`Оновити вибрані звернення з DocNet, з резолюціями (${selected.length})`}
+              onRefreshed={() => setReloads((n) => n + 1)}
+            />
+          )
+        }
       />
     </div>
   )

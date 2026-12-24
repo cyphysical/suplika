@@ -15,7 +15,9 @@ import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { RefreshButton } from '@/components/RefreshButton'
+import { ResolutionTree } from '@/resolutions'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -36,7 +38,7 @@ export function AppealPage() {
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
   const [picking, setPicking] = useState(false)
-  // Incremented to load the appeal again after assigning a citizen.
+  // Incremented to load the appeal again after assigning a citizen or refreshing it from DocNet.
   const [reloads, setReloads] = useState(0)
 
   const assign = async (citizen: Citizen) => {
@@ -106,68 +108,83 @@ export function AppealPage() {
       */}
       <div className="@container">
         <div className="grid gap-6 @4xl:grid-cols-[1fr_20rem]">
-          <Card className="h-fit @4xl:order-2">
-            <CardHeader>
-              <CardTitle>{appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-3 text-sm">
-                <Field label="Громадянин">
-                  <div className="flex items-center gap-2">
-                    {appeal.citizenId ? (
-                      <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
-                    ) : (
-                      <span className="text-muted-foreground">Невідомий</span>
-                    )}
-                    <IconButton
-                      variant="ghost"
-                      size="icon-sm"
-                      className="ml-auto"
-                      label="Призначити іншого громадянина"
-                      icon={<UserPenIcon />}
-                      onClick={() => setPicking(true)}
-                    />
-                  </div>
-                  {appeal.citizenAssignedAt && (
-                    <p className="text-xs text-muted-foreground">
-                      Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не експортовано в DocNet
-                    </p>
-                  )}
-                  <CitizenPicker
-                    open={picking}
-                    onOpenChange={setPicking}
-                    onPick={(c) => void assign(c)}
-                    currentId={appeal.citizenId}
+          <div className="space-y-6 @4xl:order-2">
+            <Card className="h-fit">
+              <CardHeader>
+                <CardTitle>
+                  {appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}
+                </CardTitle>
+                <CardAction>
+                  <RefreshButton
+                    appealIds={[appeal.id]}
+                    label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}
+                    onRefreshed={() => setReloads((n) => n + 1)}
                   />
-                </Field>
-                <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
-                <Field label="Дата реєстрації">
-                  {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}
-                </Field>
-                <Field label="Стан">
-                  <Badge variant="secondary">{stateName(appeal.state)}</Badge>
-                </Field>
-                <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
-                <Field label="Виконавець">
-                  {appeal.executorId ? (
-                    <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
-                  ) : (
-                    (appeal.executor ?? 'Не призначено')
-                  )}
-                </Field>
-                <Field label="Термін виконання">
-                  {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
-                </Field>
-                <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
-                <Field label="Імпортовано">{formatDateTime(appeal.importedAt)}</Field>
-                <Field label="Основний документ">
-                  {appeal.fileMd5 === null
-                    ? 'Немає'
-                    : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
-                </Field>
-              </dl>
-            </CardContent>
-          </Card>
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid gap-3 text-sm">
+                  <Field label="Громадянин">
+                    <div className="flex items-center gap-2">
+                      {appeal.citizenId ? (
+                        <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
+                      ) : (
+                        <span className="text-muted-foreground">Невідомий</span>
+                      )}
+                      <IconButton
+                        variant="ghost"
+                        size="icon-sm"
+                        className="ml-auto"
+                        label="Призначити іншого громадянина"
+                        icon={<UserPenIcon />}
+                        onClick={() => setPicking(true)}
+                      />
+                    </div>
+                    {appeal.citizenAssignedAt && (
+                      <p className="text-xs text-muted-foreground">
+                        Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не надіслано в DocNet
+                      </p>
+                    )}
+                    <CitizenPicker
+                      open={picking}
+                      onOpenChange={setPicking}
+                      onPick={(c) => void assign(c)}
+                      currentId={appeal.citizenId}
+                    />
+                  </Field>
+                  <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
+                  <Field label="Дата реєстрації">
+                    {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}
+                  </Field>
+                  <Field label="Стан">
+                    <Badge variant="secondary">{stateName(appeal.state)}</Badge>
+                  </Field>
+                  <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
+                  <Field label="Виконавець">
+                    {appeal.executorId ? (
+                      <EntityLink to={`/executors/${appeal.executorId}`}>{appeal.executor}</EntityLink>
+                    ) : (
+                      (appeal.executor ?? 'Не призначено')
+                    )}
+                  </Field>
+                  <Field label="Термін виконання">
+                    {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
+                  </Field>
+                  <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
+                  <Field label="Оновлено з DocNet">{formatDateTime(appeal.importedAt)}</Field>
+                  <Field label="Основний документ">
+                    {appeal.fileMd5 === null
+                      ? 'Немає'
+                      : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
+                  </Field>
+                </dl>
+              </CardContent>
+            </Card>
+            <section className="space-y-3">
+              <h2 className="font-semibold">Резолюції</h2>
+              <ResolutionTree appealId={appeal.id} reloads={reloads} />
+            </section>
+          </div>
           <div className="@container min-w-0 space-y-3 @4xl:order-1">
             {hasDocument && (
               <div className="flex">

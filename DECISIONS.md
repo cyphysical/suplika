@@ -1,0 +1,85 @@
+# Decisions
+
+Every product and design decision, one line each, with why: enough to rebuild Suplika from scratch. Details live in
+[the design](openspec/changes/rewrite-in-typescript-with-remult/design.md); the department's process and constraints in
+[README.md](README.md) and [docs/process.md](docs/process.md). Ideas not yet built are under «Planned».
+
+## Product
+
+- **Suplika works beside Megapolis.DocNet, which stays the system of record.** It reads from DocNet freely and writes
+  to it only after a person confirms a preview of exactly what will be sent.
+- **Signing stays in DocNet.** Suplika prepares (drafts, assignments); the head signs in DocNet, likely with a qualified
+  e-signature.
+- **Suplika's database is test data during the prototype** (2026-12-24), so it may be sent to Gemini. Revisit before
+  real appeals arrive; the README's personal-data rule still holds for real data.
+
+## Stack
+
+- **TypeScript end to end:** Node, Express, Remult over PostgreSQL, React with Vite, shadcn/ui and Tailwind, TanStack
+  Table, the AI SDK. It replaced a Go prototype (archived) to build screens and data together faster.
+- **The schema comes from the entities** (Remult's ensureSchema); no migrations while prototyping.
+- **Prototype first:** no new tests; ESLint and tsc must pass.
+- **Libraries take all configuration as parameters;** only entry points read the environment.
+- **Secrets only in uncommitted `.env.local`;** the Gemini key as a 1Password reference the Makefile resolves.
+
+## DocNet
+
+- **Read through UnityBase's `/ubql` with the integration account (UBIP).** The documented API cannot list documents.
+- **Read appeals through `doc_appldoc`, never `doc_document`:** only the type entity applies access rights.
+- **`in` conditions go a hundred IDs at a time;** DocNet answers HTTP 500 to a few hundred.
+- **Resolutions can be written only through undocumented methods** (`createResolutionProjects`, the `sign` event), which
+  a DocNet update may change.
+
+## Data
+
+- **Suplika's IDs are UUIDv7; DocNet's IDs stay on the server,** never in the API.
+- **Import on demand, not a background sync:** list a period's appeals from DocNet, pick which to import. The listing
+  stays in server memory, so an import stores what DocNet returned, not what the browser sends.
+- **«Оновити з DocNet» re-reads chosen appeals whatever their modification time,** because resolution changes do not
+  change the appeal's (60 of 100 appeals, 2026-12-24).
+- **Scans are fetched when first viewed** and stored once per MD5, shared by appeals.
+- **Citizens come with their appeals or from a name search.** A citizen assigned in Suplika is kept across imports
+  until sent to DocNet.
+- **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
+  appeal's executor is DocNet's fact executor, else the one its resolution makes responsible.
+- **A resolution exists only with its appeal:** imported and refreshed with it, its whole tree replaced each time,
+  deleted with it. Delegations hang under the executor entry they come from.
+- **Normalized references:** resolution executors point at Suplika's executors (everyone a resolution names is
+  imported); only a unit without a person keeps DocNet's caption.
+- **Deleting in Suplika never touches DocNet** and only unlinks references: appeals keep the executor's name, and the
+  next import links them back.
+- **OCR output and human corrections are stored apart** (per scan and model; per scan), so a correction survives a new
+  reading.
+
+## Screens
+
+- **One table for every list of stored entities** (`EntityTable`): server-side search and paging, a column chooser,
+  row selection, deletion with a confirmation, and actions on the selected rows. Import dialogs list DocNet's records
+  and use the plain table.
+- **Search and filters run on the server** and live in the address (`?q=`), since lists will be large.
+- **Small icon buttons with tooltips,** no long labels.
+- **Direction is explicit:** «з DocNet» and a down arrow read; «в DocNet» and an up arrow write. No «синхронізувати».
+- **One DocNet button on a table of appeals:** with nothing selected it imports new appeals; with rows selected it
+  refreshes them from DocNet.
+- **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the
+  right.
+- **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
+  not a modal; the same tree on the appeal page.
+- **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
+
+## AI
+
+- **Assistant:** Gemini through the AI SDK, model set by `SUPLIKA_ASSISTANT_MODEL` (default `gemini-3.5-flash`;
+  flash-lite answers faster). Read-only tools over Suplika's database and the open page; conversations persist.
+- **OCR behind an `Ocr` interface:** Gemini in development, a model inside the regulator's infrastructure later.
+
+## Planned
+
+- **Assign an executor in Suplika:** a picker showing the citizen's previous executor and each executor's workload;
+  stored locally first; later suggested by AI and confirmed by a person.
+- **Send the assignment as a draft resolution** («Надіслати в DocNet», with a preview): the chosen person as
+  responsible, text and term from the topic's template; the head signs in DocNet. Needs a test write on a test appeal
+  first.
+- **Batch actions on the appeals list:** assign an executor, send drafts for the selected appeals.
+- **The import listing should also find appeals whose resolutions changed** in the period.
+- **A deadlines view** once tracking terms matters.
