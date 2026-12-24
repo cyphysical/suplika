@@ -1,4 +1,4 @@
-import { FileTextIcon, ScrollTextIcon, UserCogIcon, UsersIcon } from 'lucide-react'
+import { FileTextIcon, UserCogIcon, UsersIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -8,6 +8,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -19,8 +20,11 @@ import {
 export const sections = [
   { title: 'Звернення', url: '/', icon: <FileTextIcon />, paths: ['/', '/appeals'] },
   { title: 'Громадяни', url: '/citizens', icon: <UsersIcon />, paths: ['/citizens'] },
-  { title: 'Виконавці', url: '/executors', icon: <UserCogIcon />, paths: ['/executors'] },
+  { title: 'Виконавці', url: '/executors', icon: <UserCogIcon />, paths: ['/executors'], group: 'Адміністрування' },
 ]
+
+/** The sidebar's groups in order: the main sections without a title at the top, then the titled ones at the bottom. */
+const groups = [...new Set(sections.map((s) => s.group))]
 
 /** The section a path belongs to, if any. */
 export function sectionOf(pathname: string) {
@@ -37,32 +41,45 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Супліка">
+            <SidebarMenuButton
+              asChild
+              tooltip="Супліка"
+              className="text-base font-semibold group-data-[collapsible=icon]:justify-center"
+            >
               <Link to="/">
-                <ScrollTextIcon />
-                <span className="text-base font-semibold">Супліка</span>
+                {/* The name; collapsed to icons, only its first letter. */}
+                <span className="group-data-[collapsible=icon]:hidden">Супліка</span>
+                <span aria-hidden className="hidden group-data-[collapsible=icon]:inline">
+                  С
+                </span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {sections.map((s) => (
-                <SidebarMenuItem key={s.url}>
-                  <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>
-                    <Link to={s.url}>
-                      {s.icon}
-                      <span>{s.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {groups.map((group) => (
+          // The titled groups, such as administration, sit at the bottom, above the footer.
+          <SidebarGroup key={group ?? ''} className={group && group === groups.find(Boolean) ? 'mt-auto' : undefined}>
+            {group && <SidebarGroupLabel>{group}</SidebarGroupLabel>}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {sections
+                  .filter((s) => s.group === group)
+                  .map((s) => (
+                    <SidebarMenuItem key={s.url}>
+                      <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>
+                        <Link to={s.url}>
+                          {s.icon}
+                          <span>{s.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
       <SidebarFooter>
         <ThemeToggle />

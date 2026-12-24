@@ -29,10 +29,30 @@ export interface CitizensApi {
   importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }>
 }
 
-/** Finds citizens in DocNet and imports the selected ones. The methods run on the server. */
+/** What the controller needs from the store. The server's Store implements it. */
+export interface CitizensStore {
+  deleteCitizens(ids: string[]): Promise<number>
+}
+
+/** Finds citizens in DocNet, imports the selected ones, and deletes stored ones. The methods run on the server. */
 export class CitizensController {
   /** Set by the server before it serves requests. */
   static importer: CitizensApi | undefined
+  /** Set by the server before it serves requests. */
+  static store: CitizensStore | undefined
+
+  /**
+   * Deletes the citizens with the given Suplika IDs from Suplika, and returns how many it deleted. Their appeals lose
+   * the citizen until they are imported again. DocNet keeps them.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
+  static async deleteCitizens(ids: string[]): Promise<number> {
+    if (CitizensController.store === undefined) {
+      throw new Error('citizens: the server has not set CitizensController.store')
+    }
+
+    return CitizensController.store.deleteCitizens(ids)
+  }
 
   /** Searches DocNet's register by name, and by gender code (F or M) when given, and stores nothing. */
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })

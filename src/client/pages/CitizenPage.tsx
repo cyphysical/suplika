@@ -2,7 +2,7 @@ import { ArrowLeftIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
-import { appealColumns } from '@/appealColumns'
+import { appealColumns, useAppealColumnVisibility } from '@/appealColumns'
 import { DataTable } from '@/components/DataTable'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
@@ -12,6 +12,8 @@ import { Citizen, genders } from '../../shared/Citizen'
 
 /** One citizen: who they are, and every stored appeal assigned to them. */
 export function CitizenPage() {
+  // The columns chosen on the appeals list.
+  const [columnVisibility] = useAppealColumnVisibility()
   const { id = '' } = useParams()
   const [citizen, setCitizen] = useState<Citizen | null>()
   const [appeals, setAppeals] = useState<Appeal[]>()
@@ -120,6 +122,7 @@ export function CitizenPage() {
       {appeals !== undefined && (
         <DataTable
           columns={appealColumns}
+          columnVisibility={columnVisibility}
           data={appeals}
           getRowId={(a) => a.id}
           onRowClick={(a) => void navigate(`/appeals/${a.id}`)}

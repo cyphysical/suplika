@@ -51,6 +51,7 @@ async function main(): Promise<void> {
   // A search shows at most this many citizens; a longer name narrows it.
   CitizensController.importer = new CitizenImporter(client, store, { limit: 200, log })
   ExecutorsController.importer = new ExecutorImporter(client, store, { log })
+  CitizensController.store = store
   ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   const scans = new Scans(client, store, log)
 

@@ -1,8 +1,19 @@
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
-import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast } from 'sonner'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { GenderSelect, genderName } from '@/components/GenderSelect'
 import { IconButton } from '@/components/IconButton'
 import { ValueSelect } from '@/components/ValueSelect'
@@ -11,6 +22,7 @@ import { errorText } from '@/errors'
 import { formatDay } from '@/format'
 import { EntityLink } from '@/components/EntityLink'
 import { Citizen } from '../../shared/Citizen'
+import { CitizensController } from '../../shared/CitizensController'
 import { CitizenImportDialog } from './CitizenImportDialog'
 
 /** Citizens per page. */
@@ -19,6 +31,7 @@ const pageSize = 50
 const repo = remult.repo(Citizen)
 
 const columns: DataTableColumn<Citizen>[] = [
+  selectionColumn((c) => c.fullName || 'громадянин без імені'),
   {
     id: 'fullName',
     header: 'ПІБ',
@@ -66,6 +79,10 @@ export function CitizensPage() {
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
   const [importing, setImporting] = useState(false)
+  // The selected citizens on this page, by Suplika ID.
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
 
@@ -91,6 +108,7 @@ export function CitizensPage() {
         if (!current) return
         setCitizens(items)
         setTotal(count)
+        setRowSelection({})
         setError(undefined)
       })
       .catch((err: unknown) => current && setError(errorText(err)))
@@ -124,6 +142,22 @@ export function CitizensPage() {
     return () => clearTimeout(timer)
   }, [search, query, gender, region, locality, setParams])
 
+  const selected = Object.keys(rowSelection)
+
+  const deleteSelected = async () => {
+    setDeleting(true)
+    try {
+      const deleted = await CitizensController.deleteCitizens(selected)
+      toast.success(`Видалено громадян: ${deleted}`)
+      setReloads((n) => n + 1)
+    } catch (err) {
+      toast.error(`Не вдалося видалити: ${errorText(err)}`)
+    } finally {
+      setDeleting(false)
+      setConfirmingDelete(false)
+    }
+  }
+
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const goTo = (p: number) => setParams(listParams({ ...filters, page: p }))
 
@@ -153,6 +187,15 @@ export function CitizensPage() {
             value={locality}
             onChange={(l) => setParams(listParams({ ...filters, locality: l }))}
           />
+          {selected.length > 0 && (
+            <IconButton
+              variant="outline"
+              label={`Видалити вибраних громадян із Супліки (${selected.length})`}
+              icon={<Trash2Icon />}
+              disabled={deleting}
+              onClick={() => setConfirmingDelete(true)}
+            />
+          )}
           <IconButton
             label="Імпорт з DocNet: знайти громадян за ПІБ і вибрати, кого імпортувати"
             icon={<DownloadIcon />}
@@ -168,12 +211,40 @@ export function CitizensPage() {
           columns={columns}
           data={citizens}
           getRowId={(c) => c.id}
+          rowSelection={rowSelection}
+          onRowSelectionChange={setRowSelection}
           onRowClick={(c) => void navigate(`/citizens/${c.id}`)}
           empty={
             query ? 'Нікого не знайдено.' : 'Громадян ще немає. Імпортуйте їх з DocNet разом зі зверненнями або за ПІБ.'
           }
         />
       )}
+
+      <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Видалити вибраних громадян ({selected.length})?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Громадян буде видалено із Супліки, а їхні звернення залишаться без громадянина, доки їх не імпортують
+              знову. Якщо зверненню призначили громадянина в Супліці, це призначення також буде втрачено. У DocNet
+              громадяни залишаться, і їх можна імпортувати знову.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Скасувати</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault()
+                void deleteSelected()
+              }}
+            >
+              Видалити
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <CitizenImportDialog open={importing} onOpenChange={setImporting} onImported={() => setReloads((n) => n + 1)} />
 

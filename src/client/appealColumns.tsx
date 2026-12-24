@@ -1,4 +1,5 @@
-import type { DataTableColumn } from '@/components/DataTable'
+import { useState } from 'react'
+import type { ColumnVisibilityState, DataTableColumn } from '@/components/DataTable'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import { stateName } from '@/states'
@@ -9,6 +10,8 @@ import type { Appeal } from '../shared/Appeal'
 export const appealColumns: DataTableColumn<Appeal>[] = [
   {
     id: 'regNumber',
+    // Always shown: it names the appeal and opens it.
+    enableHiding: false,
     header: 'Реєстраційний номер',
     // A link as well as a clickable row, so the appeal opens from the keyboard too.
     cell: ({ row }) => (
@@ -59,14 +62,30 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     cell: ({ row }) => (row.original.executionTerm ? formatDay(row.original.executionTerm) : ''),
   },
   { id: 'modifiedAt', header: 'Змінено в DocNet', cell: ({ row }) => formatDateTime(row.original.modifiedAt) },
-  { id: 'scan', header: 'Скан', cell: ({ row }) => <ScanBadge appeal={row.original} /> },
 ]
 
-/** Whether the appeal's scan is stored, still to be downloaded, or missing because the appeal has no document. */
-export function ScanBadge({ appeal }: { appeal: Appeal }) {
-  if (appeal.fileMd5 === null) {
-    return <span className="text-muted-foreground">Немає</span>
-  }
+/** The appeals columns a user may show or hide, with their names, in order. */
+export const appealColumnChoices = appealColumns.flatMap((c) =>
+  c.enableHiding === false || c.id === undefined ? [] : [{ id: c.id, title: String(c.header) }],
+)
 
-  return appeal.scanStored ? <Badge>Завантажено</Badge> : <Badge variant="outline">Ще не завантажено</Badge>
+const storageKey = 'suplika.appealColumns'
+
+/**
+ * Which appeals columns show, kept across visits and shared by every table of appeals. Columns not in it show, so a
+ * column added later shows until hidden.
+ */
+export function useAppealColumnVisibility(): [ColumnVisibilityState, (v: ColumnVisibilityState) => void] {
+  const [visibility, setState] = useState<ColumnVisibilityState>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) ?? '{}') as ColumnVisibilityState
+    } catch {
+      return {}
+    }
+  })
+  const set = (v: ColumnVisibilityState) => {
+    localStorage.setItem(storageKey, JSON.stringify(v))
+    setState(v)
+  }
+  return [visibility, set]
 }

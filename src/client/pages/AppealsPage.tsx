@@ -16,7 +16,8 @@ import {
 import { IconButton } from '@/components/IconButton'
 import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
 import { errorText } from '@/errors'
-import { appealColumns } from '@/appealColumns'
+import { appealColumnChoices, appealColumns, useAppealColumnVisibility } from '@/appealColumns'
+import { ColumnsMenu } from '@/components/ColumnsMenu'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import { ImportDialog } from './ImportDialog'
@@ -33,6 +34,7 @@ const columns: DataTableColumn<Appeal>[] = [
 
 /** The main screen: the imported appeals, newest modified first, and the way to the import screen. */
 export function AppealsPage() {
+  const [columnVisibility, setColumnVisibility] = useAppealColumnVisibility()
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [appeals, setAppeals] = useState<Appeal[]>()
@@ -86,6 +88,7 @@ export function AppealsPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <div className="ml-auto flex gap-2">
+          <ColumnsMenu columns={appealColumnChoices} visibility={columnVisibility} onChange={setColumnVisibility} />
           {selected.length > 0 && (
             <IconButton
               variant="outline"
@@ -135,6 +138,7 @@ export function AppealsPage() {
           data={appeals}
           getRowId={(a) => a.id}
           rowSelection={rowSelection}
+          columnVisibility={columnVisibility}
           onRowSelectionChange={setRowSelection}
           onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
           empty="Звернень ще немає. Натисніть «Імпорт з DocNet»."

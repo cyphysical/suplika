@@ -3,12 +3,14 @@
  * Columns are plain TanStack column definitions over dataTableFeatures; selectionColumn adds the checkboxes.
  */
 import {
+  columnVisibilityFeature,
   rowSelectionFeature,
   tableFeatures,
   useTable,
   type CellData,
   type ColumnDef,
   type RowData,
+  type ColumnVisibilityState,
   type RowSelectionState,
   type TableFeatures,
 } from '@tanstack/react-table'
@@ -18,9 +20,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils'
 
 /** The features every data table has. */
-export const dataTableFeatures = tableFeatures({ rowSelectionFeature })
+export const dataTableFeatures = tableFeatures({ rowSelectionFeature, columnVisibilityFeature })
 export type DataTableColumn<T extends RowData> = ColumnDef<typeof dataTableFeatures, T>
-export type { RowSelectionState }
+export type { ColumnVisibilityState, RowSelectionState }
 
 /** A column of checkboxes: one per row, and one in the header for every row. rowLabel names a row for screen readers. */
 export function selectionColumn<T extends RowData>(rowLabel: (row: T) => string): DataTableColumn<T> {
@@ -70,11 +72,14 @@ export interface DataTableProps<T extends RowData> {
   onRowSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>
   /** Opens a row when it is clicked. */
   onRowClick?: (row: T) => void
+  /** Which columns show, by ID; a column not listed shows. */
+  columnVisibility?: ColumnVisibilityState
   /** Shown in place of the rows when there are none. */
   empty: ReactNode
 }
 
 const noSelection: RowSelectionState = {}
+const allColumns: ColumnVisibilityState = {}
 
 export function DataTable<T extends RowData>({
   columns,
@@ -83,6 +88,7 @@ export function DataTable<T extends RowData>({
   rowSelection,
   onRowSelectionChange,
   onRowClick,
+  columnVisibility,
   empty,
 }: DataTableProps<T>) {
   const table = useTable({
@@ -90,7 +96,7 @@ export function DataTable<T extends RowData>({
     columns,
     data,
     getRowId: (row) => getRowId(row),
-    state: { rowSelection: rowSelection ?? noSelection },
+    state: { rowSelection: rowSelection ?? noSelection, columnVisibility: columnVisibility ?? allColumns },
     onRowSelectionChange,
     enableRowSelection: onRowSelectionChange !== undefined,
   })
@@ -118,7 +124,7 @@ export function DataTable<T extends RowData>({
             className={cn(onRowClick && 'cursor-pointer')}
             onClick={onRowClick && (() => onRowClick(row.original))}
           >
-            {row.getAllCells().map((cell) => (
+            {row.getVisibleCells().map((cell) => (
               <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
                 <table.FlexRender cell={cell} />
               </TableCell>
@@ -127,7 +133,10 @@ export function DataTable<T extends RowData>({
         ))}
         {rows.length === 0 && (
           <TableRow>
-            <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
+            <TableCell
+              colSpan={table.getVisibleLeafColumns().length}
+              className="py-8 text-center text-muted-foreground"
+            >
               {empty}
             </TableCell>
           </TableRow>

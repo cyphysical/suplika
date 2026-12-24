@@ -2,7 +2,7 @@ import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
-import { appealColumns } from '@/appealColumns'
+import { appealColumns, useAppealColumnVisibility } from '@/appealColumns'
 import { DataTable } from '@/components/DataTable'
 import { IconButton } from '@/components/IconButton'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,6 +14,8 @@ import { ImportDialog } from './ImportDialog'
 
 /** One executor: who they are, their stored appeals, and fetching their appeals from DocNet. */
 export function ExecutorPage() {
+  // The columns chosen on the appeals list.
+  const [columnVisibility] = useAppealColumnVisibility()
   const { id = '' } = useParams()
   const [executor, setExecutor] = useState<Executor | null>()
   const [appeals, setAppeals] = useState<Appeal[]>()
@@ -114,6 +116,7 @@ export function ExecutorPage() {
       {appeals !== undefined && (
         <DataTable
           columns={appealColumns}
+          columnVisibility={columnVisibility}
           data={appeals}
           getRowId={(a) => a.id}
           onRowClick={(a) => void navigate(`/appeals/${a.id}`)}

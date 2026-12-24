@@ -232,6 +232,28 @@ export class Store {
   }
 
   /**
+   * Deletes the citizens with the given Suplika IDs in one transaction, and returns how many it deleted. Their stored
+   * appeals lose the citizen, and any citizen assigned in Suplika with it; they keep DocNet's reference, so importing
+   * them again links the citizen again once imported.
+   */
+  async deleteCitizens(ids: string[]): Promise<number> {
+    if (ids.length === 0) {
+      return 0
+    }
+
+    let deleted = 0
+    await this.#db.transaction(async (tx) => {
+      const remult = new Remult(tx)
+      await remult
+        .repo(Appeal)
+        .updateMany({ where: { citizenId: { $in: ids } }, set: { citizenId: null, citizenAssignedAt: null } })
+      deleted = await remult.repo(Citizen).deleteMany({ where: { id: { $in: ids } } })
+    })
+
+    return deleted
+  }
+
+  /**
    * Saves citizens, matching stored ones by DocNet ID: a citizen already stored keeps its ID and gets the new fields.
    * Saves a thousand at a time, each batch in one transaction.
    */
