@@ -1,10 +1,10 @@
-import { ArrowLeftIcon } from 'lucide-react'
+import { ArrowLeftIcon, Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { remult } from 'remult'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatDate, formatDateTime, formatSize } from '@/format'
+import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { Appeal } from '../../shared/Appeal'
 
@@ -70,8 +70,13 @@ export function AppealPage() {
               <Field label="Стан">
                 <Badge variant="secondary">{stateName(appeal.state)}</Badge>
               </Field>
+              <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
+              <Field label="Виконавець">{appeal.executor ?? 'Не призначено'}</Field>
+              <Field label="Термін виконання">
+                {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
+              </Field>
               <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
-              <Field label="Синхронізовано">{formatDateTime(appeal.syncedAt)}</Field>
+              <Field label="Імпортовано">{formatDateTime(appeal.importedAt)}</Field>
               <Field label="Основний документ">
                 {appeal.fileMd5 === null
                   ? 'Немає'
@@ -96,21 +101,44 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Scan({ appeal }: { appeal: Appeal }) {
-  const box = 'flex min-h-96 items-center justify-center rounded-lg border text-muted-foreground'
+  const box = 'flex min-h-96 items-center justify-center rounded-lg border p-6 text-center text-muted-foreground'
+  const url = `/api/appeals/${appeal.id}/scan`
+  const [download, setDownload] = useState<{ url?: string; error?: string }>({})
+
+  // A scan not stored yet is downloaded from DocNet by the first request for it, which can take a while: fetch it
+  // here to say so, and to show why it failed.
+  useEffect(() => {
+    if (appeal.fileMd5 === null || appeal.scanStored) return
+
+    let current = true
+    let objectUrl: string | undefined
+    fetch(url)
+      .then(async (resp) => {
+        if (!resp.ok) throw new Error(await resp.text())
+        objectUrl = URL.createObjectURL(await resp.blob())
+        if (current) setDownload({ url: objectUrl })
+      })
+      .catch((err: unknown) => current && setDownload({ error: err instanceof Error ? err.message : String(err) }))
+    return () => {
+      current = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [appeal, url])
 
   if (appeal.fileMd5 === null) {
     return <div className={box}>У звернення немає основного документа.</div>
   }
 
-  if (!appeal.scanStored) {
-    return <div className={box}>Скан ще не завантажено з DocNet. Він завантажиться під час наступної синхронізації.</div>
+  const src = appeal.scanStored ? url : download.url
+  if (src === undefined) {
+    return download.error ? (
+      <div className={`${box} text-destructive`}>Не вдалося завантажити скан: {download.error}</div>
+    ) : (
+      <div className={`${box} gap-2`}>
+        <Loader2Icon className="size-4 animate-spin" /> Завантажуємо скан з DocNet…
+      </div>
+    )
   }
 
-  return (
-    <iframe
-      title="Скан звернення"
-      src={`/api/appeals/${appeal.id}/scan`}
-      className="h-[80vh] w-full rounded-lg border"
-    />
-  )
+  return <iframe title="Скан звернення" src={src} className="h-[80vh] w-full rounded-lg border" />
 }

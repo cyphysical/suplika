@@ -1,6 +1,6 @@
 import { Conn, getDocument, parseFileMeta, type FileMeta, type Repository, type Row } from './unitybase/index.js'
 
-/** A citizen's written appeal (DocNet entity doc_appldoc), without personal or text fields. */
+/** A citizen's written appeal (DocNet entity doc_appldoc), without the citizen's personal data or text fields. */
 export interface Appeal {
   id: number
   /** Empty while the appeal is not registered. */
@@ -12,6 +12,15 @@ export interface Appeal {
   modifiedAt: Date
   /** The metadata of the appeal's main document (its scan), or undefined when it has none. */
   file: FileMeta | undefined
+  /** The appeal type's name (applTypeID.name), such as «Лист» or «Електронне». */
+  appealType: string | undefined
+  /**
+   * Who executes the appeal: the staff member assigned (respExecutorEOSID), or else the responsible position
+   * (respExecutorID), as DocNet captions them.
+   */
+  executor: string | undefined
+  /** The execution deadline (executionTerm) as a day in Kyiv, YYYY-MM-DD, or undefined when there is none. */
+  executionTerm: string | undefined
 }
 
 /** Applies the account's access rights; the base registry doc_document does not, so it is never read. */
@@ -20,8 +29,19 @@ export const appealEntity = 'doc_appldoc'
 /** The file attribute holding an appeal's main document. */
 const appealDocumentAttr = 'document'
 
-/** The attributes every appeal listing selects: no personal or text fields. */
-export const appealAttrs = ['ID', 'regNumber', 'regDate', 'mi_wfState', 'mi_modifyDate', appealDocumentAttr] as const
+/** The attributes every appeal listing selects: none of the citizen's personal data and no text fields. */
+export const appealAttrs = [
+  'ID',
+  'regNumber',
+  'regDate',
+  'mi_wfState',
+  'mi_modifyDate',
+  appealDocumentAttr,
+  'applTypeID.name',
+  'respExecutorEOSID.caption',
+  'respExecutorID.caption',
+  'executionTerm',
+] as const
 
 /**
  * Selects which appeals listAppeals returns. limit and order are required; the filters are ANDed, and an omitted
@@ -84,7 +104,9 @@ export class DocnetClient {
 
   /** Returns the request listAppeals would send for q, without sending it. */
   appealsUbql(q: AppealQuery): string {
-    return queryRepository(q, this.#conn.repository(appealEntity)).attrs(...appealAttrs).toUbql()
+    return queryRepository(q, this.#conn.repository(appealEntity))
+      .attrs(...appealAttrs)
+      .toUbql()
   }
 }
 
@@ -154,7 +176,30 @@ function appealFromRow(row: Row): Appeal {
     state,
     modifiedAt,
     file,
+    appealType: stringAttr(row, 'applTypeID.name'),
+    executor: stringAttr(row, 'respExecutorEOSID.caption') ?? stringAttr(row, 'respExecutorID.caption'),
+    executionTerm: dayAttr(row, 'executionTerm'),
   }
+}
+
+const kyivDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' })
+
+/**
+ * Returns the day of a date attribute as YYYY-MM-DD in Kyiv, or undefined when it is null. DocNet sends a date as
+ * YYYY-MM-DD or as the time of its midnight.
+ */
+function dayAttr(row: Row, attr: string): string | undefined {
+  const s = stringAttr(row, attr)
+  if (s === undefined || /^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return s
+  }
+
+  const d = new Date(s)
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`docnet: ${attr}: not a date: ${s}`)
+  }
+
+  return kyivDay.format(d)
 }
 
 /** Returns the row's value for attr, or throws when the column is missing. */

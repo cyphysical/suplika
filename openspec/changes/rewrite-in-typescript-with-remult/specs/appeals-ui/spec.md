@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The screens through which the department's staff browse the appeals synced from DocNet, open an appeal with its scan,
-and start a sync.
+The screens through which the department's staff choose which appeals to import from DocNet in a window, browse the imported
+appeals, and open an appeal with its scan.
 
 ## ADDED Requirements
 
@@ -36,7 +36,7 @@ DocNet's code for it.
 
 ### Requirement: Appeal screen
 
-Opening an appeal SHALL show its registration number and date, state, modification time, the time Suplika last synced
+Opening an appeal SHALL show its registration number and date, state, modification time, the time Suplika last imported
 it, and its main document's content type and size. The appeal SHALL be addressed by Suplika's ID, never by DocNet's.
 
 #### Scenario: Opened from the list
@@ -51,8 +51,9 @@ it, and its main document's content type and size. The appeal SHALL be addressed
 
 ### Requirement: Scan shown with the appeal
 
-The appeal screen SHALL show the stored scan of the appeal's main document in the page, with its stored content type.
-An appeal whose scan is not stored yet SHALL say so, and one without a document SHALL say it has none.
+The appeal screen SHALL show the scan of the appeal's main document in the page, with its stored content type. A scan
+that is not stored yet SHALL be downloaded when the appeal is opened, the screen saying it is downloading meanwhile; a
+download that fails SHALL show why. An appeal without a document SHALL say it has none.
 
 #### Scenario: Scan stored
 
@@ -64,30 +65,52 @@ An appeal whose scan is not stored yet SHALL say so, and one without a document 
 
 - **GIVEN** an appeal has document metadata but its content is not stored
 - **WHEN** a user opens the appeal
-- **THEN** the screen says the scan has not been downloaded yet
+- **THEN** the screen says the scan is downloading from DocNet, then shows it
 
-### Requirement: Starting a sync
+#### Scenario: Scan missing in DocNet
 
-The main screen SHALL have a button that starts a sync in the background. While the sync runs the button SHALL show it
-is running and SHALL NOT start another. When the sync ends the screen SHALL say whether it succeeded, with the numbers
-of appeals saved and files stored, or failed, with its error, and the list SHALL show the saved appeals.
+- **GIVEN** DocNet does not have an appeal's file
+- **WHEN** a user opens the appeal
+- **THEN** the screen shows the appeal's metadata and says the scan could not be downloaded because DocNet does not
+  have it
 
-#### Scenario: Sync from the button
+### Requirement: Import window
 
-- **WHEN** a user presses the sync button and the sync saves 3 appeals and stores 2 scans
-- **THEN** the button shows the sync running until it ends, then the screen reports 3 appeals and 2 files, and the
-  list includes the 3 appeals
+The main screen SHALL have a button that opens the import window over it. The import window SHALL have a choice of period (1
+day, 1 week, 1 month, 90 days, 1 year; 1 month at first) and a button that lists the appeals modified in that period
+from DocNet, showing for each its registration number and date, state, modification time and whether it is new,
+imported or changed. While the listing runs the window SHALL say so; if it fails the window SHALL show the error.
 
-#### Scenario: Sync fails
+#### Scenario: Listing
 
-- **WHEN** a sync started from the button stops because DocNet denies access
-- **THEN** the screen says the sync failed and shows the error
+- **GIVEN** DocNet has 4 appeals modified in the last week, one of them stored unchanged and one stored with an older
+  state
+- **WHEN** a user chooses 1 week and lists the appeals
+- **THEN** the 4 appeals are shown newest first, 2 marked new, 1 imported and 1 changed, and nothing is stored
 
-#### Scenario: Two users press the button
+#### Scenario: DocNet unreachable
 
-- **GIVEN** a sync is running
-- **WHEN** a user on another screen presses the sync button
-- **THEN** no second sync starts, and that user sees that a sync is already running
+- **WHEN** a user lists the appeals and DocNet does not answer
+- **THEN** the window says the listing failed and shows the error
+
+### Requirement: Choosing what to import
+
+Each listed appeal SHALL have a checkbox, with one checkbox to select every listed appeal and a button to select the
+new and changed ones; nothing SHALL be selected at first. A button SHALL import the selected appeals, showing how many
+are selected. After the import the window SHALL say how many were imported and mark them imported, and the main
+screen SHALL list them.
+
+#### Scenario: Importing two
+
+- **GIVEN** 3 new appeals are listed
+- **WHEN** a user ticks 2 of them and presses the import button
+- **THEN** the window reports 2 appeals imported and marks them imported, the third stays new, and the main screen
+  lists the 2
+
+#### Scenario: Nothing selected
+
+- **WHEN** no listed appeal is selected
+- **THEN** the import button cannot be pressed
 
 ### Requirement: Interface in Ukrainian
 
@@ -96,4 +119,4 @@ All text on the screens SHALL be in Ukrainian, using the department's terms.
 #### Scenario: Main screen
 
 - **WHEN** a user opens the main screen
-- **THEN** its headings, column names, button and messages are in Ukrainian
+- **THEN** its headings, column names, buttons and messages are in Ukrainian

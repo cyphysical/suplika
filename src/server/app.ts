@@ -7,7 +7,7 @@ import { entities } from './store.js'
 export interface AppConfig {
   /** The database the entities live in. The caller creates the schema before serving. */
   db: DataProvider
-  /** Remult controllers to expose, such as the sync controller. */
+  /** Remult controllers to expose, such as the import controller. */
   controllers: ClassType<unknown>[]
   /** Extra routes under /api, mounted before Remult's. */
   routes?: express.Router

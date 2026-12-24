@@ -10,10 +10,33 @@ describe.skipIf(testDatabaseUrl === '')('API', () => {
   beforeAll(async () => {
     t = await tempSchema()
     await t.store.saveAppeals([
-      { docnetId: 1, regNumber: '1/26', regDate: new Date('2026-12-01'), state: 'ONCONSIDERATION', modifiedAt: new Date('2026-12-20T10:00:00Z'), file: { contentType: 'application/pdf', size: 3, md5: 'a'.repeat(32), revision: 1 } },
-      { docnetId: 2 ** 40, regNumber: null, regDate: null, state: 'NEW', modifiedAt: new Date('2026-12-21T10:00:00Z'), file: null },
+      {
+        appealType: null,
+        executor: null,
+        executionTerm: null,
+        docnetId: 1,
+        regNumber: '1/26',
+        regDate: new Date('2026-12-01'),
+        state: 'ONCONSIDERATION',
+        modifiedAt: new Date('2026-12-20T10:00:00Z'),
+        file: { contentType: 'application/pdf', size: 3, md5: 'a'.repeat(32), revision: 1 },
+      },
+      {
+        appealType: null,
+        executor: null,
+        executionTerm: null,
+        docnetId: 2 ** 40,
+        regNumber: null,
+        regDate: null,
+        state: 'NEW',
+        modifiedAt: new Date('2026-12-21T10:00:00Z'),
+        file: null,
+      },
     ])
-    await t.store.storeFile({ contentType: 'application/pdf', size: 3, md5: 'a'.repeat(32), revision: 1 }, Buffer.from('pdf'))
+    await t.store.storeFile(
+      { contentType: 'application/pdf', size: 3, md5: 'a'.repeat(32), revision: 1 },
+      Buffer.from('pdf'),
+    )
     server = await serve(createApp({ db: t.db, controllers: [] }))
   })
 

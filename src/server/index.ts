@@ -2,12 +2,10 @@
  * Suplika's server: Remult's API at /api, appeals' scans at /api/appeals/:id/scan, and the built front end at /.
  *
  * Settings come from the environment (see readSettings): DOCNET_BASE_URL, DOCNET_USER, DOCNET_INSECURE (1 to accept
- * the test server's self-signed certificate), SUPLIKA_DATABASE_URL, SUPLIKA_ADDR and SUPLIKA_SYNC_PAGE_SIZE, and
- * optionally SUPLIKA_SYNC_LOOKBACK_DAYS (30) and SUPLIKA_SYNC_OVERLAP_SECONDS (300). The look-back applies only to the
- * first sync into an empty store; to sync a longer period, empty the store and set a longer look-back.
+ * the test server's self-signed certificate), SUPLIKA_DATABASE_URL, SUPLIKA_ADDR and SUPLIKA_PAGE_SIZE (appeals per
+ * DocNet request).
  *
- * The server has no authentication and serves scans holding personal data, so listen on a loopback address only. On
- * Ctrl-C it stops serving, aborts a running sync and waits for it to end.
+ * The server has no authentication and serves scans holding personal data, so listen on a loopback address only.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,14 +13,15 @@ import pg from 'pg'
 import { SqlDatabase } from 'remult'
 import { PostgresDataProvider } from 'remult/postgres'
 import { DocnetClient } from '../docnet/index.js'
-import { SyncController } from '../shared/SyncController.js'
+import { AppealsController } from '../shared/AppealsController.js'
+import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
 import { docnetFetch } from './docnetFetch.js'
+import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
+import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
-import { sync } from './sync.js'
-import { SyncService } from './syncService.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
 
@@ -30,8 +29,7 @@ async function main(): Promise<void> {
   const s = readSettings(process.env)
   log(
     `settings: DocNet ${s.docnetInsecure ? 'without certificate checks' : 'with certificate checks'}, ` +
-      `listening on ${s.host}:${s.port}, sync page size ${s.syncPageSize}, look-back ${s.syncLookbackDays} days, ` +
-      `overlap ${s.syncOverlapSeconds} s`,
+      `listening on ${s.host}:${s.port}, ${s.pageSize} appeals per DocNet request`,
   )
   if (!isLoopback(s.host)) {
     log(`warning: ${s.host} is not a loopback address; the server has no authentication and serves citizens' scans`)
@@ -45,25 +43,15 @@ async function main(): Promise<void> {
   // The largest scans are tens of MB.
   const fetch = docnetFetch({ insecure: s.docnetInsecure, timeoutMs: 120_000 })
   const client = new DocnetClient({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch })
-  const service = new SyncService(
-    (signal) =>
-      sync(client, store, {
-        pageSize: s.syncPageSize,
-        lookbackMs: s.syncLookbackDays * 24 * 60 * 60 * 1000,
-        overlapMs: s.syncOverlapSeconds * 1000,
-        log,
-        signal,
-        now: () => new Date(),
-      }),
-    log,
-  )
-  SyncController.service = service
+  AppealsController.store = store
+  ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
+  const scans = new Scans(client, store, log)
 
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
-    controllers: [SyncController],
-    routes: scanRoutes(store),
+    controllers: [ImportController, AppealsController],
+    routes: scanRoutes(store, scans),
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })
 
@@ -81,7 +69,6 @@ async function main(): Promise<void> {
     log(`${signal}: stopping`)
     const closed = new Promise<void>((resolve) => server.close(() => resolve()))
     server.closeAllConnections()
-    await service.stop()
     await closed
     await pool.end()
     log('stopped')

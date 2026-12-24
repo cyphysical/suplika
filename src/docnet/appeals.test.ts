@@ -2,7 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { AccessDeniedError, DocnetClient, NotFoundError, verifyFile } from './index.js'
 import { createHash } from 'node:crypto'
 
-const fields = ['ID', 'regNumber', 'regDate', 'mi_wfState', 'mi_modifyDate', 'document']
+const fields = [
+  'ID',
+  'regNumber',
+  'regDate',
+  'mi_wfState',
+  'mi_modifyDate',
+  'document',
+  'applTypeID.name',
+  'respExecutorEOSID.caption',
+  'respExecutorID.caption',
+  'executionTerm',
+]
 
 const scan = new TextEncoder().encode('%PDF-1.4 scan')
 const scanMeta = JSON.stringify({
@@ -21,6 +32,10 @@ function row(id: number, modifiedAt: string, extra: Partial<Record<string, unkno
     mi_wfState: 'ONCONSIDERATION',
     mi_modifyDate: modifiedAt,
     document: scanMeta,
+    'applTypeID.name': 'Лист',
+    'respExecutorEOSID.caption': null,
+    'respExecutorID.caption': null,
+    executionTerm: null,
     ...extra,
   }
   return fields.map((f) => r[f])
@@ -87,9 +102,9 @@ describe('listing appeals', () => {
     const { client, fetch } = fakeDocnet([])
     const t = new Date('2026-12-20T10:00:00Z')
     await expect(client.listAppeals({ limit: 0, order: 'newestFirst' })).rejects.toThrow('limit')
-    await expect(client.listAppeals({ limit: 1, order: 'oldestFirst', modifiedAt: t, modifiedAfter: t })).rejects.toThrow(
-      'cannot both',
-    )
+    await expect(
+      client.listAppeals({ limit: 1, order: 'oldestFirst', modifiedAt: t, modifiedAfter: t }),
+    ).rejects.toThrow('cannot both')
     expect(fetch).not.toHaveBeenCalled()
   })
 })
@@ -137,7 +152,7 @@ describe('no personal data read', () => {
   it('asks only for the ID, registration, state, modification time and document metadata', async () => {
     const { client, fetch } = fakeDocnet([])
     await client.listAppeals({ limit: 1, order: 'newestFirst' })
-    expect(sentItem(fetch).fieldList).toEqual(['ID', 'regNumber', 'regDate', 'mi_wfState', 'mi_modifyDate', 'document'])
+    expect(sentItem(fetch).fieldList).toEqual(fields)
   })
 })
 

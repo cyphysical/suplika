@@ -11,6 +11,9 @@ const appeal = (docnetId: number, modifiedAt: string, extra: Partial<AppealRecor
   regDate: new Date('2026-12-01T09:00:00Z'),
   state: 'ONCONSIDERATION',
   modifiedAt: new Date(modifiedAt),
+  appealType: null,
+  executor: null,
+  executionTerm: null,
   file: scan('a'.repeat(32)),
   ...extra,
 })
@@ -26,7 +29,7 @@ describe.skipIf(testDatabaseUrl === '')('store', () => {
     await t.close()
   })
 
-  describe('appeals stored as synced', () => {
+  describe('appeals stored as imported', () => {
     it('replaces the fields of an appeal saved again and keeps its ID', async () => {
       await t.store.saveAppeals([appeal(1, '2026-12-20T10:00:00Z')])
       const [{ id }] = (await t.pool.query(`select id from ${t.schema}.appeals`)).rows
@@ -40,15 +43,13 @@ describe.skipIf(testDatabaseUrl === '')('store', () => {
 
     it('saves a page in one transaction', async () => {
       // The second appeal's modification time is not a date, which the database refuses, so neither is saved.
-      await expect(
-        t.store.saveAppeals([appeal(1, '2026-12-20T10:00:00Z'), appeal(2, 'not a date')]),
-      ).rejects.toThrow()
+      await expect(t.store.saveAppeals([appeal(1, '2026-12-20T10:00:00Z'), appeal(2, 'not a date')])).rejects.toThrow()
       expect(await rowCount(t, 'appeals')).toBe(0)
     })
   })
 
   describe('no personal fields stored', () => {
-    it('holds only the synced metadata', async () => {
+    it('holds only the imported metadata', async () => {
       const { rows } = await t.pool.query(
         `select column_name from information_schema.columns where table_schema = $1 and table_name = 'appeals'
          order by ordinal_position`,
@@ -61,7 +62,7 @@ describe.skipIf(testDatabaseUrl === '')('store', () => {
         'reg_date',
         'state',
         'modified_at',
-        'synced_at',
+        'imported_at',
         'file_content_type',
         'file_size',
         'file_md5',
@@ -73,59 +74,39 @@ describe.skipIf(testDatabaseUrl === '')('store', () => {
   describe('file contents stored once per MD5', () => {
     it('holds a scan shared by two appeals once', async () => {
       const md5 = 'b'.repeat(32)
-      await t.store.saveAppeals([appeal(1, '2026-12-20T10:00:00Z', { file: scan(md5) }), appeal(2, '2026-12-20T10:00:01Z', { file: scan(md5) })])
+      await t.store.saveAppeals([
+        appeal(1, '2026-12-20T10:00:00Z', { file: scan(md5) }),
+        appeal(2, '2026-12-20T10:00:01Z', { file: scan(md5) }),
+      ])
       await t.store.storeFile(scan(md5), Buffer.from('pdf'))
       await t.store.storeFile(scan(md5), Buffer.from('pdf'))
 
       expect(await rowCount(t, 'files')).toBe(1)
       expect((await t.store.file(md5))?.content.toString()).toBe('pdf')
-      expect(await t.store.pendingFiles(10, new Set())).toEqual([])
     })
   })
 
-  describe('pending files', () => {
-    it('lists an appeal whose scan was replaced until the new content is stored', async () => {
-      await t.store.saveAppeals([appeal(1, '2026-12-20T10:00:00Z', { file: scan('a'.repeat(32)) })])
-      await t.store.storeFile(scan('a'.repeat(32)), Buffer.from('old'))
-      expect(await t.store.pendingFiles(10, new Set())).toEqual([])
-
-      await t.store.saveAppeals([appeal(1, '2026-12-20T11:00:00Z', { file: scan('c'.repeat(32)) })])
-
-      const pending = await t.store.pendingFiles(10, new Set())
-      expect(pending).toHaveLength(1)
-      expect(pending[0]).toMatchObject({ docnetId: 1, file: { md5: 'c'.repeat(32) } })
-
-      await t.store.storeFile(scan('c'.repeat(32)), Buffer.from('new'))
-      expect(await t.store.pendingFiles(10, new Set())).toEqual([])
-    })
-
-    it('lists the most recently modified first, leaving out excluded MD5s and appeals without a document', async () => {
+  describe('appeals by DocNet IDs', () => {
+    it('returns the stored ones among the IDs, with their fields', async () => {
       await t.store.saveAppeals([
-        appeal(1, '2026-12-20T10:00:00Z', { file: scan('1'.repeat(32)) }),
-        appeal(2, '2026-12-20T10:00:02Z', { file: scan('2'.repeat(32)) }),
-        appeal(3, '2026-12-20T10:00:01Z', { file: scan('3'.repeat(32)) }),
-        appeal(4, '2026-12-20T10:00:03Z', { file: null }),
-      ])
-
-      expect((await t.store.pendingFiles(10, new Set())).map((p) => p.docnetId)).toEqual([2, 3, 1])
-      expect((await t.store.pendingFiles(10, new Set(['3'.repeat(32)]))).map((p) => p.docnetId)).toEqual([2, 1])
-      expect((await t.store.pendingFiles(1, new Set())).map((p) => p.docnetId)).toEqual([2])
-    })
-  })
-
-  describe('position of the newest stored appeal', () => {
-    it('is the newest by modification time, then DocNet ID', async () => {
-      await t.store.saveAppeals([
-        appeal(7, '2026-12-20T10:00:00Z'),
+        appeal(7, '2026-12-20T10:00:00Z', { file: null }),
         appeal(2 ** 40, '2026-12-20T10:00:05Z'),
         appeal(5, '2026-12-20T10:00:05Z'),
       ])
 
-      expect(await t.store.position()).toEqual({ modifiedAt: new Date('2026-12-20T10:00:05Z'), docnetId: 2 ** 40 })
+      const found = await t.store.appealsByDocnetIds([7, 2 ** 40, 99])
+
+      expect(found.map((a) => a.docnetId).sort((a, b) => a - b)).toEqual([7, 2 ** 40])
+      expect(found.find((a) => a.docnetId === 7)).toMatchObject({ file: null, state: 'ONCONSIDERATION' })
+      expect(found.find((a) => a.docnetId === 2 ** 40)).toMatchObject({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        modifiedAt: new Date('2026-12-20T10:00:05Z'),
+        file: scan('a'.repeat(32)),
+      })
     })
 
-    it('is undefined for an empty store', async () => {
-      expect(await t.store.position()).toBeUndefined()
+    it('returns nothing for no IDs', async () => {
+      expect(await t.store.appealsByDocnetIds([])).toEqual([])
     })
   })
 
@@ -144,7 +125,6 @@ describe.skipIf(testDatabaseUrl === '')('store', () => {
       expect(await rowCount(t, 'appeals')).toBe(1)
     })
   })
-
 })
 
 async function rowCount(t: TestDb, table: string): Promise<number> {

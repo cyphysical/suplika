@@ -15,3 +15,6 @@ export function formatSize(bytes: number): string {
 
   return `${(bytes / 1024 / 1024).toLocaleString('uk-UA', { maximumFractionDigits: 1 })} МБ`
 }
+
+/** A day given as YYYY-MM-DD, as DD.MM.YYYY. */
+export const formatDay = (day: string) => day.split('-').reverse().join('.')

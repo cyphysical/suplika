@@ -56,11 +56,9 @@ sync:
 	set -a && . ./.env.local && set +a && \
 		go run ./cmd/suplika-sync -appeals $(APPEALS) -files $(FILES) -overlap 5m -page-size 100
 
-# The server's settings beyond .env.local's DOCNET_* and SUPLIKA_DATABASE_URL. SUPLIKA_SYNC_LOOKBACK_DAYS (default 30)
-# sets how far back the first sync into an empty database goes; SUPLIKA_SYNC_OVERLAP_SECONDS (default 300) how far
-# before the newest stored appeal later syncs re-read. Either can be set in .env.local. Loopback only: the server has
-# no authentication and serves citizens' scans.
-SERVER_ENV := SUPLIKA_ADDR=127.0.0.1:8080 SUPLIKA_SYNC_PAGE_SIZE=100
+# The server's settings beyond .env.local's DOCNET_* and SUPLIKA_DATABASE_URL: SUPLIKA_PAGE_SIZE is the number of
+# appeals per DocNet request. Loopback only: the server has no authentication and serves citizens' scans.
+SERVER_ENV := SUPLIKA_ADDR=127.0.0.1:8080 SUPLIKA_PAGE_SIZE=100
 
 # Builds the front end and the server, and serves both at http://127.0.0.1:8080/, with settings from .env.local and
 # the database from db-start.

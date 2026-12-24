@@ -5,7 +5,7 @@ import { StoredFile } from './StoredFile.js'
 /** The entities whose tables the store needs. */
 export const entities = [Appeal, StoredFile]
 
-/** An appeal as the sync saves it: DocNet's ID and fields, without Suplika's ID or sync time. */
+/** An appeal as the import saves it: DocNet's ID and fields, without Suplika's ID or import time. */
 export interface AppealRecord {
   docnetId: number
   regNumber: string | null
@@ -13,6 +13,10 @@ export interface AppealRecord {
   state: string
   modifiedAt: Date
   file: FileInfo | null
+  appealType: string | null
+  executor: string | null
+  /** YYYY-MM-DD. */
+  executionTerm: string | null
 }
 
 /** A main document's metadata as stored. */
@@ -23,21 +27,12 @@ export interface FileInfo {
   revision: number
 }
 
-/** Where a walk over DocNet's appeals continues from: the newest stored appeal. */
-export interface Position {
-  modifiedAt: Date
-  docnetId: number
+/** An appeal as stored, with Suplika's ID, to compare with what DocNet has now. */
+export interface StoredAppeal extends AppealRecord {
+  id: string
 }
 
-/** An appeal whose main document has metadata but no stored content. */
-export interface PendingFile {
-  appealId: string
-  /** The appeal's ID in DocNet, to download the file by. */
-  docnetId: number
-  file: FileInfo
-}
-
-/** Suplika's store of appeals synced from DocNet and of their files' contents, over the given data provider. */
+/** Suplika's store of appeals imported from DocNet and of their files' contents, over the given data provider. */
 export class Store {
   readonly #db: DataProvider
 
@@ -60,7 +55,7 @@ export class Store {
       return
     }
 
-    const syncedAt = new Date()
+    const importedAt = new Date()
     await this.#db.transaction(async (tx) => {
       await new Remult(tx).repo(Appeal).upsert(
         appeals.map((a) => ({
@@ -70,46 +65,75 @@ export class Store {
             regDate: a.regDate,
             state: a.state,
             modifiedAt: a.modifiedAt,
-            syncedAt,
+            importedAt,
             fileContentType: a.file?.contentType ?? null,
             fileSize: a.file?.size ?? null,
             fileMd5: a.file?.md5 ?? null,
             fileRevision: a.file?.revision ?? null,
+            appealType: a.appealType,
+            executor: a.executor,
+            executionTerm: a.executionTerm,
           },
         })),
       )
     })
   }
 
-  /** Returns the modification time and DocNet ID of the newest stored appeal, or undefined for an empty store. */
-  async position(): Promise<Position | undefined> {
-    const a = await new Remult(this.#db).repo(Appeal).findFirst({}, { orderBy: { modifiedAt: 'desc', docnetId: 'desc' } })
+  /** Returns the stored appeals with the given DocNet IDs, in no particular order. */
+  async appealsByDocnetIds(ids: number[]): Promise<StoredAppeal[]> {
+    if (ids.length === 0) {
+      return []
+    }
 
-    return a === undefined ? undefined : { modifiedAt: a.modifiedAt, docnetId: a.docnetId }
+    const appeals = await new Remult(this.#db).repo(Appeal).find({ where: { docnetId: { $in: ids } } })
+
+    return appeals.map((a) => ({
+      id: a.id,
+      docnetId: a.docnetId,
+      regNumber: a.regNumber,
+      regDate: a.regDate,
+      state: a.state,
+      modifiedAt: a.modifiedAt,
+      appealType: a.appealType,
+      executor: a.executor,
+      executionTerm: a.executionTerm,
+      file:
+        a.fileMd5 === null
+          ? null
+          : {
+              contentType: a.fileContentType ?? '',
+              size: a.fileSize ?? 0,
+              md5: a.fileMd5,
+              revision: a.fileRevision ?? 0,
+            },
+    }))
   }
 
   /**
-   * Returns up to limit appeals whose main document has metadata but no stored content, most recently modified
-   * first, leaving out the MD5s in exclude.
+   * Deletes the appeals with the given Suplika IDs in one transaction, and the stored files no remaining appeal uses.
+   * Returns how many appeals were deleted.
    */
-  async pendingFiles(limit: number, exclude: ReadonlySet<string>): Promise<PendingFile[]> {
-    const md5 = exclude.size > 0 ? { $ne: null, $nin: [...exclude] } : { $ne: null }
-    const appeals = await new Remult(this.#db).repo(Appeal).find({
-      where: { fileMd5: md5, scanStored: false },
-      orderBy: { modifiedAt: 'desc', id: 'desc' },
-      limit,
+  async deleteAppeals(ids: string[]): Promise<number> {
+    if (ids.length === 0) {
+      return 0
+    }
+
+    let deleted = 0
+    await this.#db.transaction(async (tx) => {
+      const remult = new Remult(tx)
+      const appeals = remult.repo(Appeal)
+      const doomed = await appeals.find({ where: { id: { $in: ids } } })
+      deleted = await appeals.deleteMany({ where: { id: { $in: doomed.map((a) => a.id) } } })
+
+      const md5s = [...new Set(doomed.flatMap((a) => (a.fileMd5 === null ? [] : [a.fileMd5])))]
+      const stillUsed = new Set((await appeals.find({ where: { fileMd5: { $in: md5s } } })).map((a) => a.fileMd5))
+      const unused = md5s.filter((m) => !stillUsed.has(m))
+      if (unused.length > 0) {
+        await remult.repo(StoredFile).deleteMany({ where: { md5: { $in: unused } } })
+      }
     })
 
-    return appeals.map((a) => ({
-      appealId: a.id,
-      docnetId: a.docnetId,
-      file: {
-        contentType: a.fileContentType ?? '',
-        size: a.fileSize ?? 0,
-        md5: a.fileMd5 ?? '',
-        revision: a.fileRevision ?? 0,
-      },
-    }))
+    return deleted
   }
 
   /** Saves content under info.md5. Content already stored under that MD5 is kept as it is. */

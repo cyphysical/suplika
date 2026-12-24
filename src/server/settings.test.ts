@@ -6,7 +6,7 @@ const env = {
   DOCNET_USER: 'integration',
   SUPLIKA_DATABASE_URL: 'postgres://localhost/suplika',
   SUPLIKA_ADDR: '127.0.0.1:8080',
-  SUPLIKA_SYNC_PAGE_SIZE: '100',
+  SUPLIKA_PAGE_SIZE: '100',
 }
 
 describe('settings', () => {
@@ -14,26 +14,20 @@ describe('settings', () => {
     expect(readSettings(env)).toMatchObject({
       host: '127.0.0.1',
       port: 8080,
-      syncPageSize: 100,
-      syncLookbackDays: 30,
-      syncOverlapSeconds: 300,
+      pageSize: 100,
       docnetInsecure: false,
     })
   })
 
-  it('takes a configured look-back', () => {
-    expect(readSettings({ ...env, SUPLIKA_SYNC_LOOKBACK_DAYS: '7' }).syncLookbackDays).toBe(7)
-  })
-
   it('names every missing setting at once', () => {
     expect(() => readSettings({})).toThrow(
-      /DOCNET_BASE_URL is not set.*DOCNET_USER is not set.*SUPLIKA_DATABASE_URL is not set.*SUPLIKA_ADDR is not set.*SUPLIKA_SYNC_PAGE_SIZE is not set/,
+      /DOCNET_BASE_URL is not set.*DOCNET_USER is not set.*SUPLIKA_DATABASE_URL is not set.*SUPLIKA_ADDR is not set.*SUPLIKA_PAGE_SIZE is not set/,
     )
   })
 
   it('rejects an invalid address and number', () => {
-    expect(() => readSettings({ ...env, SUPLIKA_ADDR: '8080', SUPLIKA_SYNC_LOOKBACK_DAYS: 'a month' })).toThrow(
-      /SUPLIKA_SYNC_LOOKBACK_DAYS.*SUPLIKA_ADDR/,
+    expect(() => readSettings({ ...env, SUPLIKA_ADDR: '8080', SUPLIKA_PAGE_SIZE: 'a hundred' })).toThrow(
+      /SUPLIKA_PAGE_SIZE.*SUPLIKA_ADDR/,
     )
   })
 

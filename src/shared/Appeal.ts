@@ -2,8 +2,8 @@ import { Entity, Fields } from 'remult'
 import { v7 as uuidv7 } from 'uuid'
 
 /**
- * A citizen's appeal as synced from DocNet: what the DocNet client returns for it, without personal or text fields
- * and without the original file name. The API serves it read-only; only the sync writes it, on the server.
+ * A citizen's appeal as imported from DocNet: what the DocNet client returns for it, without personal or text fields
+ * and without the original file name. The API serves it read-only; only the import writes it, on the server.
  */
 @Entity<Appeal>('appeals', {
   allowApiCrud: false,
@@ -16,7 +16,7 @@ export class Appeal {
   id = ''
 
   /**
-   * The ID of the record in DocNet the appeal was synced from. Saving matches appeals by it. It stays on the server:
+   * The ID of the record in DocNet the appeal was imported from. Importing matches appeals by it. It stays on the server:
    * DocNet's IDs do not leave the store as identifiers of Suplika's records.
    */
   @Fields.number({
@@ -42,9 +42,21 @@ export class Appeal {
   @Fields.date({ dbName: 'modified_at' })
   modifiedAt = new Date(0)
 
-  /** When Suplika last saved the appeal. */
-  @Fields.date({ dbName: 'synced_at' })
-  syncedAt = new Date(0)
+  /** When Suplika last imported the appeal. */
+  @Fields.date({ dbName: 'imported_at' })
+  importedAt = new Date(0)
+
+  /** The appeal type's name, such as «Лист». */
+  @Fields.string({ dbName: 'appeal_type', allowNull: true })
+  appealType: string | null = null
+
+  /** The staff member executing the appeal, or else the responsible position, as DocNet captions them. */
+  @Fields.string({ allowNull: true })
+  executor: string | null = null
+
+  /** The execution deadline, a day as YYYY-MM-DD; null when there is none. */
+  @Fields.string({ dbName: 'execution_term', allowNull: true })
+  executionTerm: string | null = null
 
   /** The main document's metadata; all null when the appeal has none. */
   @Fields.string({ dbName: 'file_content_type', allowNull: true })

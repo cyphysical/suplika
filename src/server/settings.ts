@@ -7,16 +7,9 @@ export interface Settings {
   databaseUrl: string
   host: string
   port: number
-  syncPageSize: number
-  syncLookbackDays: number
-  syncOverlapSeconds: number
+  /** Appeals per DocNet request. */
+  pageSize: number
 }
-
-/** The look-back of the first sync into an empty store when SUPLIKA_SYNC_LOOKBACK_DAYS is not set: a month. */
-export const defaultLookbackDays = 30
-
-/** How far before the newest stored appeal a sync re-reads when SUPLIKA_SYNC_OVERLAP_SECONDS is not set. */
-export const defaultOverlapSeconds = 300
 
 /** Reads the settings from env, or throws an error naming every missing or invalid one. */
 export function readSettings(env: Record<string, string | undefined>): Settings {
@@ -27,11 +20,11 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     return v
   }
 
-  const int = (name: string, fallback: number | undefined, min: number) => {
+  const int = (name: string, min: number) => {
     const raw = env[name] ?? ''
     if (raw === '') {
-      if (fallback === undefined) problems.push(`${name} is not set`)
-      return fallback ?? 0
+      problems.push(`${name} is not set`)
+      return 0
     }
 
     const n = Number(raw)
@@ -43,9 +36,7 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
   const docnetUser = required('DOCNET_USER')
   const databaseUrl = required('SUPLIKA_DATABASE_URL')
   const addr = required('SUPLIKA_ADDR')
-  const syncPageSize = int('SUPLIKA_SYNC_PAGE_SIZE', undefined, 1)
-  const syncLookbackDays = int('SUPLIKA_SYNC_LOOKBACK_DAYS', defaultLookbackDays, 1)
-  const syncOverlapSeconds = int('SUPLIKA_SYNC_OVERLAP_SECONDS', defaultOverlapSeconds, 0)
+  const pageSize = int('SUPLIKA_PAGE_SIZE', 1)
 
   const colon = addr.lastIndexOf(':')
   const host = colon > 0 ? addr.slice(0, colon).replace(/^\[|\]$/g, '') : ''
@@ -65,9 +56,7 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     databaseUrl,
     host,
     port,
-    syncPageSize,
-    syncLookbackDays,
-    syncOverlapSeconds,
+    pageSize,
   }
 }
 

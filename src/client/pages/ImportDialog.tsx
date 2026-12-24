@@ -1,0 +1,219 @@
+import { DownloadIcon, Loader2Icon, SearchIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DataTable, selectionColumn, type DataTableColumn, type RowSelectionState } from '@/components/DataTable'
+import { formatDate, formatDateTime, formatDay } from '@/format'
+import { stateName } from '@/states'
+import { ImportController, type ImportStatus, type ListedAppeal, type Period } from '../../shared/ImportController'
+
+const periodNames: Record<Period, string> = {
+  '1d': '1 день',
+  '7d': '1 тиждень',
+  '30d': '1 місяць',
+  '90d': '90 днів',
+  '365d': '1 рік',
+}
+
+const statusBadges: Record<ImportStatus, React.ReactNode> = {
+  new: <Badge>Новий</Badge>,
+  imported: <Badge variant="secondary">Імпортовано</Badge>,
+  changed: <Badge variant="outline">Змінено в DocNet</Badge>,
+}
+
+/** Closes the window when an imported appeal is opened from it; set by the window that renders the columns. */
+type Close = () => void
+
+function columns(close: Close): DataTableColumn<ListedAppeal>[] {
+  return [
+    selectionColumn((a) => a.regNumber ?? 'незареєстроване звернення'),
+    {
+      id: 'regNumber',
+      header: 'Реєстраційний номер',
+      cell: ({ row }) => {
+        const a = row.original
+        if (!a.regNumber) return <span className="text-muted-foreground">Не зареєстровано</span>
+        return a.appealId ? (
+          <Link to={`/appeals/${a.appealId}`} onClick={close} className="font-medium">
+            {a.regNumber}
+          </Link>
+        ) : (
+          <span className="font-medium">{a.regNumber}</span>
+        )
+      },
+    },
+    {
+      id: 'regDate',
+      header: 'Дата реєстрації',
+      cell: ({ row }) => (row.original.regDate ? formatDate(row.original.regDate) : ''),
+    },
+    {
+      id: 'state',
+      header: 'Стан',
+      cell: ({ row }) => <Badge variant="secondary">{stateName(row.original.state)}</Badge>,
+    },
+    { id: 'appealType', header: 'Тип', cell: ({ row }) => row.original.appealType ?? '' },
+    {
+      id: 'executor',
+      header: 'Виконавець',
+      cell: ({ row }) => row.original.executor ?? '',
+      meta: { className: 'max-w-56 truncate' },
+    },
+    {
+      id: 'executionTerm',
+      header: 'Термін виконання',
+      cell: ({ row }) => (row.original.executionTerm ? formatDay(row.original.executionTerm) : ''),
+    },
+    { id: 'modifiedAt', header: 'Змінено в DocNet', cell: ({ row }) => formatDateTime(row.original.modifiedAt) },
+    {
+      id: 'document',
+      header: 'Документ',
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.hasDocument ? 'Є' : 'Немає'}</span>,
+    },
+    { id: 'status', header: 'Імпорт', cell: ({ row }) => statusBadges[row.original.status] },
+  ]
+}
+
+/**
+ * The import window: list the appeals of a period from DocNet, choose some, and import them. Calls onImported after
+ * an import, so the main screen can reload its list.
+ */
+export function ImportDialog({
+  open,
+  onOpenChange,
+  onImported,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onImported: () => void
+}) {
+  const [period, setPeriod] = useState<Period>('30d')
+  const [appeals, setAppeals] = useState<ListedAppeal[]>()
+  // The selected appeals, by DocNet ID.
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const tableColumns = useMemo(() => columns(() => onOpenChange(false)), [onOpenChange])
+  const [busy, setBusy] = useState<'listing' | 'importing'>()
+  const [error, setError] = useState<string>()
+
+  const list = async () => {
+    setBusy('listing')
+    setError(undefined)
+    try {
+      setAppeals(await ImportController.list(period))
+      setRowSelection({})
+    } catch (err) {
+      setError(`Не вдалося отримати звернення з DocNet: ${message(err)}`)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  const importSelected = async () => {
+    setBusy('importing')
+    try {
+      const result = await ImportController.importSelected(selected.map(Number))
+      setAppeals(result.appeals)
+      setRowSelection({})
+      toast.success(`Імпортовано звернень: ${result.imported}`)
+      onImported()
+    } catch (err) {
+      toast.error(`Не вдалося імпортувати: ${message(err)}`)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  const selected = Object.keys(rowSelection)
+
+  const all = appeals ?? []
+  const counts = { new: 0, imported: 0, changed: 0 }
+  for (const a of all) counts[a.status]++
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-6xl">
+        <div className="flex flex-wrap items-start gap-4 pr-8">
+          <DialogHeader>
+            <DialogTitle>Імпорт звернень з DocNet</DialogTitle>
+            <DialogDescription>
+              Отримайте звернення, змінені за обраний період, і виберіть, які імпортувати в Супліку.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="ml-auto flex items-center gap-3">
+            <Select value={period} onValueChange={(v) => setPeriod(v as Period)} disabled={busy !== undefined}>
+              <SelectTrigger className="w-36" aria-label="Змінені за">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(periodNames).map(([value, name]) => (
+                  <SelectItem key={value} value={value}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button onClick={() => void list()} disabled={busy !== undefined}>
+              {busy === 'listing' ? <Loader2Icon className="animate-spin" /> : <SearchIcon />}
+              {busy === 'listing' ? 'Отримуємо з DocNet…' : 'Отримати з DocNet'}
+            </Button>
+          </div>
+        </div>
+
+        {error && <p className="text-destructive">{error}</p>}
+
+        {appeals !== undefined && (
+          <>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <DataTable
+                columns={tableColumns}
+                data={all}
+                getRowId={(a) => String(a.docnetId)}
+                rowSelection={rowSelection}
+                onRowSelectionChange={setRowSelection}
+                empty="За цей період у DocNet змінених звернень немає."
+              />
+            </div>
+
+            <DialogFooter className="items-center">
+              <span className="mr-auto text-sm text-muted-foreground">
+                Отримано: {all.length}. Нових: {counts.new}, змінених: {counts.changed}, імпортованих: {counts.imported}
+              </span>
+              <Button
+                variant="outline"
+                disabled={busy !== undefined || counts.new + counts.changed === 0}
+                onClick={() =>
+                  setRowSelection(
+                    Object.fromEntries(
+                      all.filter((a) => a.status !== 'imported').map((a) => [String(a.docnetId), true as const]),
+                    ),
+                  )
+                }
+              >
+                Вибрати нові та змінені
+              </Button>
+              <Button onClick={() => void importSelected()} disabled={busy !== undefined || selected.length === 0}>
+                {busy === 'importing' ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+                Імпортувати вибрані ({selected.length})
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
