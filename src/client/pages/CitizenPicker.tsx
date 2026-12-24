@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { remult } from 'remult'
+import { genderName } from '@/components/GenderSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -50,7 +51,7 @@ export function CitizenPicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Призначити іншого громадянина</DialogTitle>
           <DialogDescription>
@@ -70,13 +71,16 @@ export function CitizenPicker({
             <li key={c.id}>
               <Button
                 variant="ghost"
-                className="h-auto w-full justify-between py-2 text-left"
+                className="h-auto w-full flex-col items-start gap-0.5 py-2 text-left"
                 disabled={c.id === currentId}
                 onClick={() => onPick(c)}
               >
                 <span>{c.fullName || 'Без імені'}</span>
-                <span className="text-xs text-muted-foreground">
-                  {c.birthDate ? formatDay(c.birthDate) : ''} · звернень: {c.appealCount}
+                <span className="truncate text-xs text-muted-foreground">
+                  {[genderName(c.gender), c.birthDate ? formatDay(c.birthDate) : '', c.address ?? '']
+                    .filter(Boolean)
+                    .join(', ')}{' '}
+                  · звернень: {c.appealCount}
                 </span>
               </Button>
             </li>

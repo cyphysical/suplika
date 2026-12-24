@@ -1,25 +1,61 @@
 import { BackendMethod } from 'remult'
+import type { ImportStatus } from './ImportController.js'
 
-/** What the controller needs from the server. The server's CitizenSync implements it. */
-export interface CitizensApi {
-  syncAll(): Promise<{ citizens: number; appealsLinked: number }>
+/** A citizen found in DocNet for import. */
+export interface ListedCitizen {
+  /** DocNet's ID, to select the citizen for import. */
+  docnetId: number
+  /** Suplika's ID, when the citizen is stored. */
+  citizenId?: string
+  fullName: string
+  /** YYYY-MM-DD. */
+  birthDate: string | null
+  /** DocNet's code: F, M, or ? when not specified. */
+  gender: string
+  /** The address as one line, or null when DocNet has none. */
+  address: string | null
+  status: ImportStatus
 }
 
-/** Syncs DocNet's register of citizens. The method runs on the server, which sets CitizensController.sync. */
+/** The result of a search: the citizens found, and whether DocNet has more than were shown. */
+export interface CitizenSearch {
+  citizens: ListedCitizen[]
+  more: boolean
+}
+
+/** What the controller needs from the server. The server's CitizenImporter implements it. */
+export interface CitizensApi {
+  search(name: string, gender?: string): Promise<CitizenSearch>
+  importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }>
+}
+
+/** Finds citizens in DocNet and imports the selected ones. The methods run on the server. */
 export class CitizensController {
   /** Set by the server before it serves requests. */
-  static sync: CitizensApi | undefined
+  static importer: CitizensApi | undefined
+
+  /** Searches DocNet's register by name, and by gender code (F or M) when given, and stores nothing. */
+  @BackendMethod({ allowed: true, transactional: false })
+  static async search(name: string, gender?: string): Promise<CitizenSearch> {
+    return api().search(name, gender)
+  }
 
   /**
-   * Copies every citizen in DocNet into Suplika, updating those already stored, and assigns them to stored appeals
-   * that had no citizen yet. Returns how many citizens it read and how many appeals it assigned.
+   * Stores the selected citizens of the latest search, assigns them to stored appeals that DocNet links to them and
+   * that had no citizen, and returns the counts and the latest search with updated statuses.
    */
   @BackendMethod({ allowed: true, transactional: false })
-  static async syncAll(): Promise<{ citizens: number; appealsLinked: number }> {
-    if (CitizensController.sync === undefined) {
-      throw new Error('citizens: the server has not set CitizensController.sync')
-    }
-
-    return CitizensController.sync.syncAll()
+  static async importSelected(
+    docnetIds: number[],
+  ): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }> {
+    return api().importSelected(docnetIds)
   }
+}
+
+function api(): CitizensApi {
+  if (CitizensController.importer === undefined) {
+    throw new Error('citizens: the server has not set CitizensController.importer')
+  }
+
+  return CitizensController.importer
 }

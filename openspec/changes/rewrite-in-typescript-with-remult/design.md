@@ -158,10 +158,17 @@ Decided 2026-12-24: Suplika stores citizens' personal data, since in production 
 protected perimeter.
 
 - `Citizen` (`citizens`) mirrors DocNet's register `cdn_person`: Suplika's UUID, the DocNet ID as a server-only
-  reference, the name parts, `fullName` (`fullFIO`) and `birthDate`. About 35,600 records on the test server; every
+  reference, the name parts, `fullName` (`fullFIO`), `birthDate`, `gender` (`sexType`: F, M or ?), and the address and
+  contacts. The address comes from `doc_addrdetails` (by `subjectID`; the latest by ID when there are several), with
+  street and room types named from `ubm_enum`; the one-line address and further phones and emails from `cdn_contact`.
+  On 2026-12-24: a structured address for 34,939 citizens and a one-line one for 33,056, but phones and emails for only
+  a few hundred. Regions (`cdn_region`) are 28 oblasts and 127 raions. About 35,600 records on the test server; every
   appeal links one (`personID`), and the register has duplicates (1,025 names shared by 2,297 records).
-- Importing appeals first imports their citizens by ID. «Громадяни» can also sync the whole register, a thousand at a
-  time by ID, then assigns citizens to stored appeals that had none.
+- Suplika stores only the citizens it imports, as with appeals. Importing appeals first imports their citizens by ID.
+  «Громадяни» has an import window that searches the register by name and gender (DocNet's `like` on `fullFIO`: it
+  matches anywhere and ignores case, about 0.1 s), shows at most 200 with their import status, and imports the selected ones,
+  then assigns them to stored appeals that had none. A period, as for appeals, would find almost nothing: on
+  2026-12-24, 16 records had been modified in a year.
 - `Appeal` keeps `docnetCitizenId` (DocNet's link) and `citizenId` (Suplika's assignment). Assigning another citizen
   in Suplika sets `citizenAssignedAt`; imports then leave the assignment alone, and a later export to DocNet will send
   it. Assigning DocNet's citizen again clears it.

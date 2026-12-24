@@ -22,6 +22,11 @@ export interface AppealRecord {
   docnetCitizenId: number | null
 }
 
+/** A stored citizen: Suplika's ID and the fields imports compare. */
+export interface StoredCitizen extends CitizenRecord {
+  id: string
+}
+
 /** A citizen as imports save it: DocNet's ID and fields. */
 export interface CitizenRecord {
   docnetId: number
@@ -31,6 +36,20 @@ export interface CitizenRecord {
   fullName: string
   /** YYYY-MM-DD. */
   birthDate: string | null
+  /** DocNet's code: F, M, or ? when not specified. */
+  gender: string
+  /** The address and contacts, as the Citizen entity documents them; null when DocNet has none. */
+  postalCode: string | null
+  region: string | null
+  locality: string | null
+  district: string | null
+  street: string | null
+  building: string | null
+  housing: string | null
+  room: string | null
+  address: string | null
+  phones: string | null
+  emails: string | null
 }
 
 /** A main document's metadata as stored. */
@@ -223,14 +242,14 @@ export class Store {
     return linked
   }
 
-  /** Returns the DocNet IDs among ids whose citizens are stored. */
-  async storedCitizenIds(ids: number[]): Promise<Set<number>> {
+  /** Returns the stored citizens with the given DocNet IDs. */
+  async citizensByDocnetIds(ids: number[]): Promise<StoredCitizen[]> {
     if (ids.length === 0) {
-      return new Set()
+      return []
     }
 
     const found = await new Remult(this.#db).repo(Citizen).find({ where: { docnetId: { $in: ids } } })
-    return new Set(found.map((c) => c.docnetId))
+    return found.map((c) => ({ id: c.id, ...citizenFields(c) }))
   }
 
   /**
@@ -268,4 +287,30 @@ export class Store {
   async file(md5: string): Promise<StoredFile | undefined> {
     return (await new Remult(this.#db).repo(StoredFile).findId(md5)) ?? undefined
   }
+}
+
+/** The citizen's fields that imports save and compare. */
+export const citizenFieldNames = [
+  'docnetId',
+  'lastName',
+  'firstName',
+  'middleName',
+  'fullName',
+  'birthDate',
+  'gender',
+  'postalCode',
+  'region',
+  'locality',
+  'district',
+  'street',
+  'building',
+  'housing',
+  'room',
+  'address',
+  'phones',
+  'emails',
+] as const satisfies (keyof CitizenRecord)[]
+
+function citizenFields(c: Citizen): CitizenRecord {
+  return Object.fromEntries(citizenFieldNames.map((k) => [k, c[k]])) as unknown as CitizenRecord
 }

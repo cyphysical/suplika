@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
 import { formatDateTime, formatDay } from '@/format'
 import { Appeal } from '../../shared/Appeal'
-import { Citizen } from '../../shared/Citizen'
+import { Citizen, genders } from '../../shared/Citizen'
 
 /** One citizen: who they are, and every stored appeal assigned to them. */
 export function CitizenPage() {
@@ -68,10 +68,14 @@ export function CitizenPage() {
           <CardTitle>{citizen.fullName || 'Без імені'}</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
+          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-muted-foreground">Дата народження</dt>
               <dd>{citizen.birthDate ? formatDay(citizen.birthDate) : 'Невідома'}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Стать</dt>
+              <dd>{genders[citizen.gender] ?? citizen.gender}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Звернень у Супліці</dt>
@@ -81,6 +85,33 @@ export function CitizenPage() {
               <dt className="text-muted-foreground">Синхронізовано з DocNet</dt>
               <dd>{formatDateTime(citizen.importedAt)}</dd>
             </div>
+          </dl>
+          <dl className="mt-6 grid gap-x-8 gap-y-3 border-t pt-4 text-sm sm:grid-cols-4">
+            <div className="sm:col-span-4">
+              <dt className="text-muted-foreground">Адреса</dt>
+              <dd>{citizen.address ?? 'Невідома'}</dd>
+            </div>
+            {(
+              [
+                ['Індекс', citizen.postalCode],
+                ['Область або район', citizen.region],
+                ['Населений пункт', citizen.locality],
+                ['Район міста', citizen.district],
+                ['Вулиця', citizen.street],
+                [
+                  'Будинок',
+                  [citizen.building, citizen.housing && `корп. ${citizen.housing}`].filter(Boolean).join(', '),
+                ],
+                ['Квартира', citizen.room],
+                ['Телефон', citizen.phones],
+                ['Email', citizen.emails],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd>{value || '—'}</dd>
+              </div>
+            ))}
           </dl>
         </CardContent>
       </Card>

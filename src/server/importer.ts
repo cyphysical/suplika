@@ -102,6 +102,18 @@ export function citizenRecord(c: DocnetCitizen): CitizenRecord {
     middleName: c.middleName,
     fullName: c.fullName,
     birthDate: c.birthDate ?? null,
+    gender: c.gender,
+    postalCode: c.address.postalCode ?? null,
+    region: c.address.region ?? null,
+    locality: c.address.locality ?? null,
+    district: c.address.district ?? null,
+    street: c.address.street ?? null,
+    building: c.address.building ?? null,
+    housing: c.address.housing ?? null,
+    room: c.address.room ?? null,
+    address: c.address.text ?? null,
+    phones: c.address.phones.join(', ') || null,
+    emails: c.address.emails.join(', ') || null,
   }
 }
 

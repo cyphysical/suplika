@@ -11,6 +11,7 @@ export {
   DocnetClient,
   type Appeal,
   type Citizen,
+  type CitizenAddress,
   type AppealQuery,
   type DocnetConfig,
 } from './appeals.js'

@@ -1,15 +1,16 @@
-import { ChevronLeftIcon, ChevronRightIcon, Loader2Icon, RefreshCwIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
-import { toast } from 'sonner'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { GenderSelect, genderName } from '@/components/GenderSelect'
 import { IconButton } from '@/components/IconButton'
+import { ValueSelect } from '@/components/ValueSelect'
 import { Input } from '@/components/ui/input'
 import { errorText } from '@/errors'
 import { formatDay } from '@/format'
 import { Citizen } from '../../shared/Citizen'
-import { CitizensController } from '../../shared/CitizensController'
+import { CitizenImportDialog } from './CitizenImportDialog'
 
 /** Citizens per page. */
 const pageSize = 50
@@ -31,25 +32,61 @@ const columns: DataTableColumn<Citizen>[] = [
     header: 'Дата народження',
     cell: ({ row }) => (row.original.birthDate ? formatDay(row.original.birthDate) : ''),
   },
+  { id: 'gender', header: 'Стать', cell: ({ row }) => genderName(row.original.gender) },
+  {
+    id: 'address',
+    header: 'Адреса',
+    cell: ({ row }) => <span title={row.original.address ?? undefined}>{row.original.address ?? ''}</span>,
+    meta: { className: 'max-w-80 truncate' },
+  },
+  {
+    id: 'contacts',
+    header: 'Телефон, email',
+    cell: ({ row }) => [row.original.phones, row.original.emails].filter(Boolean).join(', '),
+    meta: { className: 'max-w-56 truncate' },
+  },
   { id: 'appealCount', header: 'Звернень у Супліці', cell: ({ row }) => row.original.appealCount },
 ]
 
-/** The citizens appeals come from, searchable by name, with the sync of DocNet's register. */
+/**
+ * The stored citizens appeals come from, searchable by name, address, phone and email and filtered by gender, region
+ * and locality, with the import from DocNet.
+ */
 export function CitizensPage() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
   const query = params.get('q') ?? ''
+  const gender = params.get('gender') ?? undefined
+  const region = params.get('region') ?? undefined
+  const locality = params.get('locality') ?? undefined
+  const filters = { q: query, gender, region, locality }
+  const [regions, setRegions] = useState<string[]>([])
+  const [localities, setLocalities] = useState<string[]>([])
   const [search, setSearch] = useState(query)
   const [citizens, setCitizens] = useState<Citizen[]>()
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
-  const [syncing, setSyncing] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
 
   useEffect(() => {
     let current = true
-    const where = query ? { fullName: { $contains: query } } : {}
+    const where = {
+      ...(query
+        ? {
+            $or: [
+              { fullName: { $contains: query } },
+              { address: { $contains: query } },
+              { phones: { $contains: query } },
+              { emails: { $contains: query } },
+            ],
+          }
+        : {}),
+      ...(gender ? { gender } : {}),
+      ...(region ? { region } : {}),
+      ...(locality ? { locality } : {}),
+    }
     Promise.all([repo.find({ where, page, limit: pageSize }), repo.count(where)])
       .then(([items, count]) => {
         if (!current) return
@@ -61,51 +98,66 @@ export function CitizensPage() {
     return () => {
       current = false
     }
-  }, [page, query, reloads])
+  }, [page, query, gender, region, locality, reloads])
+
+  // The regions and localities stored citizens live in, for the filters; localities of the chosen region only.
+  useEffect(() => {
+    let current = true
+    Promise.all([
+      repo.groupBy({ group: ['region'], orderBy: { region: 'asc' } }),
+      repo.groupBy({ group: ['locality'], where: region ? { region } : {}, orderBy: { locality: 'asc' } }),
+    ])
+      .then(([r, l]) => {
+        if (!current) return
+        setRegions(r.flatMap((g) => (g.region ? [g.region] : [])))
+        setLocalities(l.flatMap((g) => (g.locality ? [g.locality] : [])))
+      })
+      .catch((err: unknown) => current && setError(errorText(err)))
+    return () => {
+      current = false
+    }
+  }, [region, reloads])
 
   // Search as the user types, a moment after they stop.
   useEffect(() => {
     if (search === query) return
-    const timer = setTimeout(() => setParams(search ? { q: search } : {}), 300)
+    const timer = setTimeout(() => setParams(listParams({ q: search, gender, region, locality })), 300)
     return () => clearTimeout(timer)
-  }, [search, query, setParams])
-
-  const syncAll = async () => {
-    setSyncing(true)
-    try {
-      const r = await CitizensController.syncAll()
-      toast.success(`Синхронізовано громадян: ${r.citizens}. Прив'язано до звернень: ${r.appealsLinked}`)
-      setReloads((n) => n + 1)
-    } catch (err) {
-      toast.error(`Не вдалося синхронізувати громадян: ${errorText(err)}`)
-    } finally {
-      setSyncing(false)
-    }
-  }
+  }, [search, query, gender, region, locality, setParams])
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  const goTo = (p: number) => setParams({ ...(query ? { q: query } : {}), ...(p === 1 ? {} : { page: String(p) }) })
+  const goTo = (p: number) => setParams(listParams({ ...filters, page: p }))
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Input
             className="w-72"
-            placeholder="Пошук за ПІБ"
-            aria-label="Пошук за ПІБ"
+            placeholder="ПІБ, адреса, телефон або email"
+            aria-label="Пошук за ПІБ, адресою, телефоном або email"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <GenderSelect value={gender} onChange={(g) => setParams(listParams({ ...filters, gender: g }))} />
+          <ValueSelect
+            label="Область або район"
+            all="Усі області й райони"
+            values={regions}
+            value={region}
+            onChange={(r) => setParams(listParams({ ...filters, region: r, locality: undefined }))}
+          />
+          <ValueSelect
+            label="Населений пункт"
+            all="Усі населені пункти"
+            values={localities}
+            value={locality}
+            onChange={(l) => setParams(listParams({ ...filters, locality: l }))}
+          />
           <IconButton
-            label={
-              syncing
-                ? 'Синхронізуємо громадян з DocNet…'
-                : 'Синхронізувати всіх громадян з DocNet: додати нових і оновити наявних'
-            }
-            icon={syncing ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            disabled={syncing}
-            onClick={() => void syncAll()}
+            label="Імпорт з DocNet: знайти громадян за ПІБ і вибрати, кого імпортувати"
+            icon={<DownloadIcon />}
+            onClick={() => setImporting(true)}
           />
         </div>
       </div>
@@ -118,9 +170,13 @@ export function CitizensPage() {
           data={citizens}
           getRowId={(c) => c.id}
           onRowClick={(c) => void navigate(`/citizens/${c.id}`)}
-          empty={query ? 'Нікого не знайдено.' : 'Громадян ще немає. Синхронізуйте їх з DocNet.'}
+          empty={
+            query ? 'Нікого не знайдено.' : 'Громадян ще немає. Імпортуйте їх з DocNet разом зі зверненнями або за ПІБ.'
+          }
         />
       )}
+
+      <CitizenImportDialog open={importing} onOpenChange={setImporting} onImported={() => setReloads((n) => n + 1)} />
 
       {total > 0 && (
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
@@ -149,4 +205,21 @@ export function CitizensPage() {
       )}
     </div>
   )
+}
+
+/** The list's address parameters: only those set, and the page only past the first. */
+function listParams(p: {
+  q?: string
+  gender?: string
+  region?: string
+  locality?: string
+  page?: number
+}): Record<string, string> {
+  return {
+    ...(p.q ? { q: p.q } : {}),
+    ...(p.gender ? { gender: p.gender } : {}),
+    ...(p.region ? { region: p.region } : {}),
+    ...(p.locality ? { locality: p.locality } : {}),
+    ...(p.page && p.page > 1 ? { page: String(p.page) } : {}),
+  }
 }

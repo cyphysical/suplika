@@ -40,6 +40,53 @@ export class Citizen {
   @Fields.string({ dbName: 'birth_date', allowNull: true })
   birthDate: string | null = null
 
+  /** DocNet's code: F for a woman, M for a man, ? when not specified. */
+  @Fields.string()
+  gender = '?'
+
+  /** Postal code. */
+  @Fields.string({ dbName: 'postal_code', allowNull: true })
+  postalCode: string | null = null
+
+  /** The oblast or raion. */
+  @Fields.string({ dbName: 'region', allowNull: true })
+  region: string | null = null
+
+  /** The town or village. */
+  @Fields.string({ dbName: 'locality', allowNull: true })
+  locality: string | null = null
+
+  /** The district as typed in DocNet. */
+  @Fields.string({ dbName: 'district', allowNull: true })
+  district: string | null = null
+
+  /** The street with its type. */
+  @Fields.string({ dbName: 'street', allowNull: true })
+  street: string | null = null
+
+  @Fields.string({ dbName: 'building', allowNull: true })
+  building: string | null = null
+
+  /** The building's block (корпус). */
+  @Fields.string({ dbName: 'housing', allowNull: true })
+  housing: string | null = null
+
+  /** The apartment or room, with its type. */
+  @Fields.string({ dbName: 'room', allowNull: true })
+  room: string | null = null
+
+  /** The whole address as one line. */
+  @Fields.string({ dbName: 'address', allowNull: true })
+  address: string | null = null
+
+  /** Phone numbers, comma-separated. */
+  @Fields.string({ dbName: 'phones', allowNull: true })
+  phones: string | null = null
+
+  /** Email addresses, comma-separated. */
+  @Fields.string({ dbName: 'emails', allowNull: true })
+  emails: string | null = null
+
   /** When Suplika last imported the citizen. */
   @Fields.date({ dbName: 'imported_at' })
   importedAt = new Date(0)
@@ -50,3 +97,9 @@ export class Citizen {
   })
   appealCount = 0
 }
+
+/** The genders DocNet's register knows, by code, with DocNet's names (enum CDN_SEXTYPE). */
+export const genders: Record<string, string> = { F: 'Жінка', M: 'Чоловік', '?': 'Не вказано' }
+
+/** The codes a search may filter by. */
+export const searchableGenders = ['F', 'M'] as const

@@ -35,13 +35,44 @@ export interface Citizen {
   fullName: string
   /** YYYY-MM-DD, or undefined when not known. */
   birthDate: string | undefined
+  /** DocNet's code (sexType, enum CDN_SEXTYPE): F for a woman, M for a man, ? when not specified. */
+  gender: string
+  /** The address and contacts; empty fields are undefined. */
+  address: CitizenAddress
+}
+
+/**
+ * A citizen's address and contacts, from the structured address (doc_addrdetails) and the register's contacts
+ * (cdn_contact). Each field is undefined when DocNet has none.
+ */
+export interface CitizenAddress {
+  postalCode?: string
+  /** The oblast or raion, by DocNet's name for it. */
+  region?: string
+  /** The town or village. */
+  locality?: string
+  /** The district as typed in, such as a city district. */
+  district?: string
+  /** The street with its type, such as «вул. Шевченка». */
+  street?: string
+  building?: string
+  /** The building's block (корпус). */
+  housing?: string
+  /** The apartment or room, with its type. */
+  room?: string
+  /** The whole address as one line: DocNet's text when it has one, else put together from the fields. */
+  text?: string
+  /** Every phone number DocNet has for the citizen, distinct. */
+  phones: string[]
+  /** Every email address DocNet has for the citizen, distinct. */
+  emails: string[]
 }
 
 /** DocNet's register of citizens. */
 export const citizenEntity = 'cdn_person'
 
 /** The attributes read for a citizen. */
-export const citizenAttrs = ['ID', 'lastName', 'firstName', 'middleName', 'fullFIO', 'birthDate'] as const
+export const citizenAttrs = ['ID', 'lastName', 'firstName', 'middleName', 'fullFIO', 'birthDate', 'sexType'] as const
 
 /** Applies the account's access rights; the base registry doc_document does not, so it is never read. */
 export const appealEntity = 'doc_appldoc'
@@ -98,6 +129,7 @@ export interface DocnetConfig {
 /** Reads appeals from Megapolis.DocNet. It holds no session. */
 export class DocnetClient {
   readonly #conn: Conn
+  readonly #enums = new Map<string, Promise<Map<string, string>>>()
 
   /** Throws an error naming the first missing setting. */
   constructor(config: DocnetConfig) {
@@ -124,21 +156,24 @@ export class DocnetClient {
   }
 
   /**
-   * Returns up to limit citizens with an ID above afterId, by ID, to walk the whole register a page at a time.
+   * Returns up to limit citizens whose full name contains name, ignoring case, by full name, and only those of the
+   * given gender code when q.gender is set, each with their address and contacts. DocNet's register has no useful
+   * change history (few records are ever modified), so a name search is the way to find citizens.
    */
-  async listCitizens(q: { afterId: number; limit: number }, signal?: AbortSignal): Promise<Citizen[]> {
-    const rows = await this.#conn
+  async searchCitizens(q: { name: string; gender?: string; limit: number }, signal?: AbortSignal): Promise<Citizen[]> {
+    let repo = this.#conn
       .repository(citizenEntity)
       .attrs(...citizenAttrs)
-      .where('ID', 'more', q.afterId)
-      .orderBy('ID')
-      .limit(q.limit)
-      .select(signal)
+      .where('fullFIO', 'like', `%${q.name}%`)
+    if (q.gender !== undefined) {
+      repo = repo.where('sexType', 'equal', q.gender)
+    }
 
-    return rows.map(citizenFromRow)
+    const rows = await repo.orderBy('fullFIO').limit(q.limit).select(signal)
+    return this.#withAddresses(rows, signal)
   }
 
-  /** Returns the citizens with the given IDs that DocNet has, in no particular order. */
+  /** Returns the citizens with the given IDs that DocNet has, in no particular order, with addresses and contacts. */
   async citizensByIds(ids: number[], signal?: AbortSignal): Promise<Citizen[]> {
     if (ids.length === 0) {
       return []
@@ -150,7 +185,67 @@ export class DocnetClient {
       .where('ID', 'in', ids)
       .select(signal)
 
-    return rows.map(citizenFromRow)
+    return this.#withAddresses(rows, signal)
+  }
+
+  /** Reads the addresses and contacts of the citizens in rows, in two requests, and returns the citizens. */
+  async #withAddresses(rows: Row[], signal?: AbortSignal): Promise<Citizen[]> {
+    const ids = rows.map((r) => idAttr(r, 'ID')).filter((id) => id !== undefined)
+    if (ids.length === 0) {
+      return []
+    }
+
+    const [details, contacts, streetTypes, roomTypes] = await Promise.all([
+      this.#conn
+        .repository('doc_addrdetails')
+        .attrs(...addressAttrs)
+        .where('subjectID', 'in', ids)
+        .orderBy('ID')
+        .select(signal),
+      this.#conn
+        .repository('cdn_contact')
+        .attrs('subjectID', 'contactTypeID.code', 'value')
+        .where('subjectID', 'in', ids)
+        .orderBy('ID')
+        .select(signal),
+      this.#enumNames('DOC_TYPESTREET', signal),
+      this.#enumNames('DOC_TYPEROOM', signal),
+    ])
+
+    // A few citizens have more than one structured address: the latest, by ID, wins.
+    const detailsOf = new Map<number, Row>()
+    for (const d of details) detailsOf.set(idAttr(d, 'subjectID')!, d)
+    const contactsOf = new Map<number, Row[]>()
+    for (const c of contacts) {
+      const id = idAttr(c, 'subjectID')!
+      contactsOf.set(id, [...(contactsOf.get(id) ?? []), c])
+    }
+
+    return rows.map((row) => {
+      const id = idAttr(row, 'ID')!
+      return {
+        ...citizenFromRow(row),
+        address: citizenAddress(detailsOf.get(id), contactsOf.get(id) ?? [], streetTypes, roomTypes),
+      }
+    })
+  }
+
+  /** The names of an enum group's codes, read once and kept. */
+  #enumNames(group: string, signal?: AbortSignal): Promise<Map<string, string>> {
+    let names = this.#enums.get(group)
+    if (names === undefined) {
+      names = this.#conn
+        .repository('ubm_enum')
+        .attrs('code', 'name')
+        .where('eGroup', 'equal', group)
+        .select(signal)
+        .then((rows) => new Map(rows.map((r) => [String(r.code), String(r.name)])))
+      // A failed read is not kept, so the next import tries again.
+      names.catch(() => this.#enums.delete(group))
+      this.#enums.set(group, names)
+    }
+
+    return names
   }
 
   /** Returns the request listAppeals would send for q, without sending it. */
@@ -234,7 +329,80 @@ function appealFromRow(row: Row): Appeal {
   }
 }
 
-function citizenFromRow(row: Row): Citizen {
+/** The structured address's attributes. */
+const addressAttrs = [
+  'ID',
+  'subjectID',
+  'indexNumber',
+  'regionID.name',
+  'localityAddress',
+  'district',
+  'streetType',
+  'streetName',
+  'numBuilding',
+  'numHousing',
+  'roomType',
+  'roomNumber',
+  'phoneNumber',
+  'emailAddress',
+] as const
+
+/** Contact types (cdn_contacttype codes) that hold a phone number, an email address or an address as text. */
+const phoneTypes = new Set(['phone', 'mobPhone', 'mobileID'])
+const emailTypes = new Set(['email', 'web-email'])
+const addressTypes = ['actualAddr', 'legalAddr', 'location']
+
+function citizenAddress(
+  d: Row | undefined,
+  contacts: Row[],
+  streetTypes: Map<string, string>,
+  roomTypes: Map<string, string>,
+): CitizenAddress {
+  const s = (attr: string) => (d === undefined ? undefined : text(stringAttr(d, attr)))
+  const typed = (type: string | undefined, names: Map<string, string>, value: string | undefined) =>
+    value === undefined
+      ? undefined
+      : [type === undefined ? undefined : (names.get(type) ?? type), value].filter(Boolean).join(' ')
+  const contact = (types: Set<string>) =>
+    contacts.filter((c) => types.has(String(value(c, 'contactTypeID.code')))).map((c) => text(stringAttr(c, 'value')))
+
+  const a: CitizenAddress = {
+    postalCode: s('indexNumber'),
+    region: s('regionID.name'),
+    locality: s('localityAddress'),
+    district: s('district'),
+    street: typed(s('streetType'), streetTypes, s('streetName')),
+    building: s('numBuilding'),
+    housing: s('numHousing'),
+    room: typed(s('roomType'), roomTypes, s('roomNumber')),
+    phones: distinct([s('phoneNumber'), ...contact(phoneTypes)]),
+    emails: distinct([s('emailAddress'), ...contact(emailTypes)]),
+  }
+
+  // DocNet's own one-line address, by preference of type; else the fields joined.
+  const byType = addressTypes
+    .map((t) => contacts.find((c) => value(c, 'contactTypeID.code') === t))
+    .find((c) => c !== undefined)
+  const own = byType === undefined ? undefined : text(stringAttr(byType, 'value'))
+  const joined = [a.postalCode, a.region, a.locality, a.district, a.street, a.building, a.housing, a.room]
+    .filter(Boolean)
+    .join(', ')
+  a.text = own ?? (joined === '' ? undefined : joined)
+
+  return a
+}
+
+/** The trimmed string, or undefined when it is empty. */
+function text(s: string | undefined): string | undefined {
+  const t = s?.trim()
+  return t === '' ? undefined : t
+}
+
+function distinct(values: (string | undefined)[]): string[] {
+  return [...new Set(values.filter((v) => v !== undefined))]
+}
+
+function citizenFromRow(row: Row): Omit<Citizen, 'address'> {
   const id = idAttr(row, 'ID')
   if (id === undefined) {
     throw new Error('docnet: citizen without an ID')
@@ -247,6 +415,7 @@ function citizenFromRow(row: Row): Citizen {
     middleName: stringAttr(row, 'middleName') ?? '',
     fullName: stringAttr(row, 'fullFIO') ?? '',
     birthDate: dayAttr(row, 'birthDate'),
+    gender: stringAttr(row, 'sexType') ?? '?',
   }
 }
 
