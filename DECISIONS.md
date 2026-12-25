@@ -96,3 +96,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Batch actions on the appeals list:** assign an executor, send drafts for the selected appeals.
 - **The import listing should also find appeals whose resolutions changed** in the period.
 - **A deadlines view** once tracking terms matters.
+- **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate
+  (no passwords through Suplika); DocNet stays the source of truth for people and roles, which Suplika copies and maps
+  to a few roles of its own; writes to DocNet carry the person's identity, through a DocNet session in their name if
+  DocNet enables certificate login (CERT2), else by the person signing. Needs DocNet's administrators: read access to
+  `uba_userrole`, `uba_usergroup` and `uba_userCertificate` (403 now) and CERT2 enabled. DocNet offers no OpenID
+  Connect.
