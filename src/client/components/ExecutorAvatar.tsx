@@ -35,29 +35,23 @@ export function initials(fullName: string): string {
 
 /**
  * An executor as a round avatar with their initials; executors have no photos. The full name shows in a tooltip, and
- * a click opens their page. With withName, the name follows the avatar. A pending executor, assigned in Suplika and not
- * yet in DocNet, gets a dashed ring and says so in the tooltip.
+ * a click opens their page. With withName, the name follows the avatar.
  */
 export function ExecutorAvatar({
   id,
   name,
   size = 'sm',
   withName = false,
-  pending = false,
   className,
 }: {
   id: string
   name: string
   size?: 'sm' | 'default' | 'lg'
   withName?: boolean
-  pending?: boolean
   className?: string
 }) {
   const avatar = (
-    <Avatar
-      size={size}
-      className={cn(pending && 'outline-2 outline-offset-1 outline-muted-foreground/60 outline-dashed')}
-    >
+    <Avatar size={size}>
       <AvatarFallback className={cn('font-medium', colour(id))}>{initials(name)}</AvatarFallback>
     </Avatar>
   )
@@ -84,7 +78,7 @@ export function ExecutorAvatar({
           )}
         </Link>
       </TooltipTrigger>
-      <TooltipContent>{pending ? `${name}: призначено в Супліці, ще не надіслано в DocNet` : name}</TooltipContent>
+      <TooltipContent>{name}</TooltipContent>
     </Tooltip>
   )
 }

@@ -4,6 +4,11 @@ export interface Settings {
   docnetUser: string
   /** Accept the test server's self-signed certificate. */
   docnetInsecure: boolean
+  /**
+   * Let the assistant offer writes to DocNet, each run only on a person's confirmation in the chat
+   * (SUPLIKA_DOCNET_WRITES=allow). Off unless set, so a server pointed at a DocNet that must not change never offers to.
+   */
+  docnetWrites: boolean
   databaseUrl: string
   host: string
   port: number
@@ -66,6 +71,7 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     docnetBaseUrl,
     docnetUser,
     docnetInsecure: ['1', 'true'].includes(env.DOCNET_INSECURE ?? ''),
+    docnetWrites: env.SUPLIKA_DOCNET_WRITES === 'allow',
     databaseUrl,
     host,
     port,

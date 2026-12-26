@@ -1,5 +1,6 @@
 import { Chat, useChat } from '@ai-sdk/react'
-import { getToolName, isToolUIPart, type UIMessage } from 'ai'
+import { getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
+import { ResolutionApproval } from '@/assistant/Approval'
 import { toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
@@ -34,14 +35,16 @@ const suggestions = [
  */
 let current = newChat()
 /**
- * A conversation with the server. When a reply changed an appeal, by recognizing its document or writing its draft
- * resolution, it tells the page, so an open appeal shows the change (see toolEvents).
+ * A conversation with the server. When a reply changed an appeal, by recognizing its document or writing to DocNet, it
+ * tells the page, so an open appeal shows the change (see toolEvents). Once the person confirms or rejects a change the
+ * assistant proposed, the conversation goes on by itself.
  */
 function newChat(id?: string, messages?: UIMessage[]): Chat<UIMessage> {
   return new Chat<UIMessage>({
     id,
     messages,
     transport: assistantTransport,
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: ({ message }) => {
       for (const p of message.parts) {
         if (!isToolUIPart(p) || p.state !== 'output-available') continue
@@ -63,7 +66,8 @@ let restored = false
  */
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const [chat, setChat] = useState(current)
-  const { messages, sendMessage, status, stop, error } = useChat({ chat })
+  const { messages, sendMessage, status, stop, error, addToolApprovalResponse } = useChat({ chat })
+  const decide = (approvalId: string, approved: boolean) => void addToolApprovalResponse({ id: approvalId, approved })
   // The model that answers, null for previews; undefined until the server says.
   const [model, setModel] = useState<string | null>()
   const [stateError, setStateError] = useState<string>()
@@ -140,7 +144,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               ) : (
                 messages.map((m) => (
                   <MessageScrollerItem key={m.id} scrollAnchor={m.role === 'user'}>
-                    <ChatMessage message={m} />
+                    <ChatMessage message={m} onDecide={decide} />
                   </MessageScrollerItem>
                 ))
               )}
@@ -230,7 +234,13 @@ function Empty({ onPick }: { onPick: (text: string) => void }) {
   )
 }
 
-function ChatMessage({ message }: { message: UIMessage }) {
+function ChatMessage({
+  message,
+  onDecide,
+}: {
+  message: UIMessage
+  onDecide: (approvalId: string, approved: boolean) => void
+}) {
   if (message.role === 'user') {
     return (
       <Message align="end">
@@ -251,6 +261,25 @@ function ChatMessage({ message }: { message: UIMessage }) {
         {message.parts.map((p, i) => {
           if (p.type === 'dynamic-tool')
             return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} preview />
+          if (isToolUIPart(p) && getToolName(p) === 'create_resolution_in_docnet' && p.approval)
+            return (
+              <div key={i} className="space-y-2">
+                <ResolutionApproval
+                  input={p.input as Parameters<typeof ResolutionApproval>[0]['input']}
+                  decided={p.state === 'approval-requested' ? undefined : p.approval.approved}
+                  onDecide={(approved) => onDecide(p.approval!.id, approved)}
+                />
+                {(p.state === 'output-available' || p.state === 'output-error') && (
+                  <ToolCall
+                    name={getToolName(p)}
+                    input={p.input}
+                    state={p.state}
+                    output={p.state === 'output-available' ? p.output : undefined}
+                    errorText={p.state === 'output-error' ? p.errorText : undefined}
+                  />
+                )}
+              </div>
+            )
           if (isToolUIPart(p))
             return (
               <ToolCall
@@ -293,11 +322,15 @@ function ToolCall({
   const status =
     state === 'output-error'
       ? 'помилка'
-      : state === 'output-available'
-        ? preview
-          ? 'не виконано'
-          : 'виконано'
-        : 'виклик…'
+      : state === 'output-denied'
+        ? 'відхилено'
+        : state === 'approval-requested'
+          ? 'чекає підтвердження'
+          : state === 'output-available'
+            ? preview
+              ? 'не виконано'
+              : 'виконано'
+            : 'виклик…'
   return (
     <details className="rounded-lg border text-xs">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">

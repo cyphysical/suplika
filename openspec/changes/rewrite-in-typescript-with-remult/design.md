@@ -171,9 +171,9 @@ protected perimeter.
   matches anywhere and ignores case, about 0.1 s), shows at most 200 with their import status, and imports the selected ones,
   then assigns them to stored appeals that had none. A period, as for appeals, would find almost nothing: on
   2026-12-24, 16 records had been modified in a year.
-- `Appeal` keeps `docnetCitizenId` (DocNet's link) and `citizenId` (Suplika's assignment). Assigning another citizen
-  in Suplika sets `citizenAssignedAt`; imports then leave the assignment alone, and a later export to DocNet will send
-  it. Assigning DocNet's citizen again clears it.
+- `Appeal` keeps `docnetCitizenId` (DocNet's link) and `citizenId`. Reassigning a citizen in Suplika was removed with
+  the read-only UI (see DECISIONS.md); an older reassignment, marked by `citizenAssignedAt`, is still left alone by
+  imports.
 - Later: the AI suggests the citizen for a new appeal from the scan, as candidates for a person to confirm, given the
   duplicates.
 
@@ -224,8 +224,10 @@ names the planned ones. The model is Google Gemini through the AI SDK (`@ai-sdk/
 replies at `POST /api/assistant` when `GEMINI_API_KEY` is set (`SUPLIKA_ASSISTANT_MODEL`, default `gemini-3.5-flash`; `gemma-4-26b-a4b-it`, Google's open-weights model, is as fast but limited to 16,000 input tokens a minute on Tier 1, and `gemini-3.5-flash-lite` answers in about a second),
 and `make dev` and `make serve` read the key from 1Password when the variable holds an `op://` reference. The model reads Suplika's database through read-only tools that run on the server
 (`src/server/assistantTools.ts`): search and open appeals, citizens and executors, and appeal totals by state, type and
-executor; at most 50 rows per call. It cannot change data: imports, assigning a citizen and deleting stay in the
-interface. Decided on 2026-12-24: Suplika's database holds test data during development, so it may be sent to Gemini.
+executor; at most 50 rows per call. Its one write, `create_resolution_in_docnet`, creates an unsigned draft resolution
+in DocNet through `ResolutionWriter` (`src/docnet/resolutionWriter.ts`) and runs only after the person approves it in the
+chat, and only when `SUPLIKA_DOCNET_WRITES=allow`; the appeal is then refreshed from DocNet. Imports and deleting stay
+in the interface. Decided on 2026-12-24: Suplika's database holds test data during development, so it may be sent to Gemini.
 If the DocNet test instance holds copies of real citizens' data, that decision needs revisiting before the tools are
 used with it. Every message carries the open page (`src/client/assistant/pageContext.ts`: address, kind of page, the open appeal's,
 citizen's or executor's ID, a list's search and filters), and the model's `get_current_page` tool returns it, so

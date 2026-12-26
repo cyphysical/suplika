@@ -6,9 +6,20 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## Product
 
+- **The product is AI over DocNet, not another UI** (2026-12-26). A UI that edits what DocNet already edits only
+  duplicates DocNet's own screens. At its core Suplika is an MCP server to DocNet: tools that read DocNet through a
+  cache, add what DocNet lacks (OCR text, workload, search) and write to DocNet on confirmation. The chat in Suplika
+  is one client of those tools.
+- **Suplika's UI is read-only over DocNet's data:** it shows what it read from DocNet and never keeps changes of its
+  own waiting to be sent (no local drafts or reassignments), so nothing has to be reconciled with DocNet. Managing
+  Suplika's own cache and additions stays: import, refresh, deleting from the cache, correcting OCR text.
+- **Changes are drafted in the chat and confirmed by a person:** the assistant proposes in words, then calls a tool
+  that writes to DocNet; the tool waits for a click on a card showing exactly what will be sent, then the appeal is
+  refreshed from DocNet and the page shows DocNet's result. A form in the UI may come later only as a fallback.
 - **Suplika works beside Megapolis.DocNet, which stays the system of record.** It reads from DocNet freely and writes
-  to it only after a person confirms a preview of exactly what will be sent.
-- **Signing stays in DocNet.** Suplika prepares (drafts, assignments); the head signs in DocNet, likely with a qualified
+  to it only after a person confirms a preview of exactly what will be sent, and only when `SUPLIKA_DOCNET_WRITES`
+  allows.
+- **Signing stays in DocNet.** Suplika creates unsigned drafts in DocNet; the head signs there, likely with a qualified
   e-signature.
 - **Suplika's database is test data during the prototype** (2026-12-24), so it may be sent to Gemini. Revisit before
   real appeals arrive; the README's personal-data rule still holds for real data.
@@ -29,6 +40,11 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **`in` conditions go a hundred IDs at a time;** DocNet answers HTTP 500 to a few hundred.
 - **Resolutions can be written only through undocumented methods** (`createResolutionProjects`, the `sign` event), which
   a DocNet update may change.
+- **A draft resolution is created the way DocNet's batch window does it** (tested on a test appeal, 2026-12-26): a
+  temporary resolution holds the executors (each a post: staff unit plus the person's place on it), and
+  `createResolutionProjects` makes the unsigned draft from it and removes the temporary one. The signer is whoever
+  considers the appeal; the maker, the integration account's post. DocNet drops the responsible mark, so it is set
+  again afterwards. All writes live in one class, apart from the reading client.
 
 ## Data
 
@@ -38,20 +54,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **«Оновити з DocNet» re-reads chosen appeals whatever their modification time,** because resolution changes do not
   change the appeal's (60 of 100 appeals, 2026-12-24).
 - **Scans are fetched when first viewed** and stored once per MD5, shared by appeals.
-- **Citizens come with their appeals or from a name search.** A citizen assigned in Suplika is kept across imports
-  until sent to DocNet.
-- **An executor assigned in Suplika is kept beside DocNet's,** not over it, as pending until sent to DocNet: imports
-  keep both and drop the assignment once DocNet names the same person. Lists, filters and workload use the Suplika
-  assignment if there is one, else DocNet's executor; a dashed ring marks it as not yet in DocNet.
-- **Assigning picks from all executors** with each one's workload (appeals not closed) and, first, who executed the
-  citizen's earlier appeals; on the appeal page or for selected rows of the list.
-- **Assigning an executor writes a draft resolution in Suplika,** one per appeal, shaped like DocNet's draft (state
-  NEW): text, term, executors with roles (main, co-executor, controller, for information), one responsible. Its
-  responsible person is the appeal's assigned executor. Written in a form on the appeal page or by the assistant;
-  quick assignment creates or updates it. Imports keep it.
+- **Citizens come with their appeals or from a name search.** Reassigning a citizen in Suplika was removed with the
+  read-only UI; an older reassignment still stored is kept across imports.
 - **No resolution templates in Suplika for now:** the department's 15 templates are mostly per executor and only fill
   in fields. Defaults are hard-coded from them: «Прошу опрацювати встановленим порядком», 14 calendar days; the
-  assistant can write other terms on request.
+  assistant writes other values on request.
+- **Workload is an executor's stored appeals not yet closed,** for the assistant to weigh with who executed the
+  citizen's earlier appeals.
 - **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
   appeal's executor is DocNet's fact executor, else the one its resolution makes responsible.
 - **A resolution exists only with its appeal:** imported and refreshed with it, its whole tree replaced each time,
@@ -95,17 +104,17 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   run inside the regulator's infrastructure, but Google's Tier 1 allows it 16,000 input tokens a minute (2026-12-26),
   which a conversation with tool calls exceeds. To revisit.
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
-  recognize a document on request, and tools to write or delete an appeal's draft resolution in Suplika (never in
-  DocNet); conversations persist.
+  recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
+  (the AI SDK's `needsApproval`); conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
 
 ## Planned
 
-- **AI suggests the executor,** a person confirms it in the same picker.
-- **Send the draft resolution to DocNet** («Надіслати в DocNet», with a preview); the head signs in DocNet. Needs a
-  test write on a test appeal first.
-- **Batch actions on the appeals list:** assign an executor, send drafts for the selected appeals.
+- **The MCP server to DocNet:** the assistant's tools exposed over MCP, so any MCP client can use them, the chat in
+  Suplika included.
+- **Batch resolutions from the chat:** several appeals in one confirmation.
+- **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
 - **The import listing should also find appeals whose resolutions changed** in the period.
 - **A deadlines view** once tracking terms matters.
 - **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate

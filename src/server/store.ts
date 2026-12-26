@@ -3,14 +3,6 @@ import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
 import { Resolution, ResolutionExecutor } from '../shared/Resolution.js'
-import {
-  ResolutionDraft,
-  defaultResolutionText,
-  defaultTerm,
-  resolutionRoles,
-  type DraftExecutor,
-  type DraftInput,
-} from '../shared/ResolutionDraft.js'
 import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
 import { AssistantChat } from './AssistantChat.js'
@@ -25,7 +17,6 @@ export const entities = [
   Executor,
   Resolution,
   ResolutionExecutor,
-  ResolutionDraft,
   StoredFile,
   AssistantChat,
   OcrText,
@@ -218,15 +209,6 @@ export class Store {
         })),
       )
       await replaceResolutions(remult, appeals)
-
-      // An executor assigned in Suplika is done with once DocNet names the same person.
-      for (const a of await remult.repo(Appeal).find({
-        where: { docnetId: { $in: appeals.map((x) => x.docnetId) }, assignedExecutorId: { $ne: null } },
-      })) {
-        if (a.assignedExecutorId === a.executorId) {
-          await remult.repo(Appeal).update(a.id, { assignedExecutorId: null, executorAssignedAt: null })
-        }
-      }
     })
   }
 
@@ -288,7 +270,6 @@ export class Store {
       deleted = await appeals.deleteMany({ where: { id: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(ResolutionExecutor).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(Resolution).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
-      await remult.repo(ResolutionDraft).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
 
       const md5s = [...new Set(doomed.flatMap((a) => (a.fileMd5 === null ? [] : [a.fileMd5])))]
       const stillUsed = new Set((await appeals.find({ where: { fileMd5: { $in: md5s } } })).map((a) => a.fileMd5))
@@ -354,20 +335,6 @@ export class Store {
     await this.#db.transaction(async (tx) => {
       const remult = new Remult(tx)
       await remult.repo(Appeal).updateMany({ where: { executorId: { $in: ids } }, set: { executorId: null } })
-      // Drafts lose them; a draft left with nobody goes, and the appeal's assignment follows what remains.
-      const gone = new Set(ids)
-      for (const d of await remult.repo(ResolutionDraft).find()) {
-        const left = d.executors.filter((x) => !gone.has(x.executorId))
-        if (left.length === d.executors.length) continue
-        const draft = left.length === 0 ? null : { ...d, executors: withResponsible(left) }
-        if (draft === null) await remult.repo(ResolutionDraft).delete(d.id)
-        else await remult.repo(ResolutionDraft).update(d.id, { executors: draft.executors })
-        await syncAssignment(remult, d.appealId, draft)
-      }
-      await remult.repo(Appeal).updateMany({
-        where: { assignedExecutorId: { $in: ids } },
-        set: { assignedExecutorId: null, executorAssignedAt: null },
-      })
       // Resolutions keep naming them, as text.
       for (const e of await remult.repo(Executor).find({ where: { id: { $in: ids } } })) {
         await remult
@@ -496,128 +463,6 @@ export class Store {
 
     const found = await new Remult(this.#db).repo(Citizen).find({ where: { docnetId: { $in: ids } } })
     return found.map((c) => ({ id: c.id, ...citizenFields(c) }))
-  }
-
-  /**
-   * Assigns the citizen with Suplika ID citizenId to the appeal with Suplika ID appealId. Assigning the citizen DocNet
-   * links it to clears the record of a change made in Suplika; any other citizen is recorded as one. Throws when
-   * either is not stored.
-   */
-  async assignCitizen(appealId: string, citizenId: string): Promise<void> {
-    const remult = new Remult(this.#db)
-    const appeal = await remult.repo(Appeal).findId(appealId)
-    const citizen = await remult.repo(Citizen).findId(citizenId)
-    if (appeal == null) throw new Error('Звернення не знайдено')
-    if (citizen == null) throw new Error('Громадянина не знайдено')
-
-    const docnets = citizen.docnetId === appeal.docnetCitizenId
-    await remult.repo(Appeal).update(appealId, { citizenId, citizenAssignedAt: docnets ? null : new Date() })
-  }
-
-  /**
-   * Assigns the executor with Suplika ID executorId to the appeals with these Suplika IDs, in Suplika only, as the
-   * responsible executor of each appeal's draft resolution: an appeal without a draft gets one with the default text
-   * and term, unless DocNet already names that person. Null deletes the drafts. Returns how many appeals changed.
-   * Throws when the executor is not stored.
-   */
-  async assignExecutor(appealIds: string[], executorId: string | null): Promise<number> {
-    const remult = new Remult(this.#db)
-    if (executorId !== null && (await remult.repo(Executor).findId(executorId)) == null) {
-      throw new Error('Виконавця не знайдено')
-    }
-
-    let changed = 0
-    await this.#db.transaction(async (tx) => {
-      const remult = new Remult(tx)
-      const drafts = remult.repo(ResolutionDraft)
-      for (const a of await remult.repo(Appeal).find({ where: { id: { $in: appealIds } } })) {
-        const draft = await drafts.findFirst({ appealId: a.id })
-        if (executorId === null) {
-          if (draft === undefined && a.assignedExecutorId === null) continue
-          if (draft) await drafts.delete(draft.id)
-          await syncAssignment(remult, a.id, null)
-        } else if (draft) {
-          if (draft.executors.find((x) => x.responsible)?.executorId === executorId) continue
-          const executors = withResponsible([
-            { executorId, role: 'MAIN', responsible: true },
-            ...draft.executors.filter((x) => x.executorId !== executorId && !x.responsible),
-          ])
-          const saved = await drafts.update(draft.id, { executors, updatedAt: new Date() })
-          await syncAssignment(remult, a.id, saved)
-        } else {
-          if (executorId === a.executorId) {
-            if (a.assignedExecutorId === null) continue
-            await syncAssignment(remult, a.id, null)
-          } else {
-            const now = new Date()
-            const saved = await drafts.insert({
-              appealId: a.id,
-              text: defaultResolutionText,
-              executionTerm: defaultTerm(now),
-              executors: [{ executorId, role: 'MAIN', responsible: true }],
-              createdAt: now,
-              updatedAt: now,
-            })
-            await syncAssignment(remult, a.id, saved)
-          }
-        }
-        changed++
-      }
-    })
-
-    return changed
-  }
-
-  /**
-   * Writes the appeal's draft resolution, in Suplika only, replacing the one it has: an empty text and a missing term
-   * take the defaults, and with nobody marked responsible the first main executor is. Its responsible executor becomes
-   * the appeal's assigned executor. Throws a DraftError naming what is wrong.
-   */
-  async saveResolutionDraft(appealId: string, input: DraftInput): Promise<ResolutionDraft> {
-    const remult = new Remult(this.#db)
-    if ((await remult.repo(Appeal).findId(appealId)) == null) throw new DraftError('Звернення не знайдено')
-    const executors = checkExecutors(input.executors)
-    const known = await remult.repo(Executor).find({ where: { id: { $in: executors.map((x) => x.executorId) } } })
-    const missing = executors.filter((x) => !known.some((k) => k.id === x.executorId))
-    if (missing.length > 0) {
-      throw new DraftError(`Виконавців не знайдено: ${missing.map((x) => x.executorId).join(', ')}`)
-    }
-    const term = input.executionTerm?.trim() || defaultTerm()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(term) || Number.isNaN(Date.parse(term))) {
-      throw new DraftError(`Термін має бути датою у вигляді РРРР-ММ-ДД, а не «${term}»`)
-    }
-
-    let saved: ResolutionDraft | undefined
-    await this.#db.transaction(async (tx) => {
-      const remult = new Remult(tx)
-      const drafts = remult.repo(ResolutionDraft)
-      const now = new Date()
-      const fields = {
-        text: input.text?.trim() || defaultResolutionText,
-        executionTerm: term,
-        executors,
-        updatedAt: now,
-      }
-      const old = await drafts.findFirst({ appealId })
-      saved = old ? await drafts.update(old.id, fields) : await drafts.insert({ appealId, ...fields, createdAt: now })
-      await syncAssignment(remult, appealId, saved)
-    })
-
-    return saved!
-  }
-
-  /** Deletes the appeal's draft resolution and the assignment it made. Returns whether there was one. */
-  async deleteResolutionDraft(appealId: string): Promise<boolean> {
-    let had = false
-    await this.#db.transaction(async (tx) => {
-      const remult = new Remult(tx)
-      const draft = await remult.repo(ResolutionDraft).findFirst({ appealId })
-      had = draft !== undefined
-      if (draft) await remult.repo(ResolutionDraft).delete(draft.id)
-      await syncAssignment(remult, appealId, null)
-    })
-
-    return had
   }
 
   /** Saves content under info.md5. Content already stored under that MD5 is kept as it is. */
@@ -784,54 +629,4 @@ async function replaceResolutions(remult: Remult, appeals: AppealRecord[]): Prom
 
   if (resolutions.length > 0) await remult.repo(Resolution).insert(resolutions)
   if (executors.length > 0) await remult.repo(ResolutionExecutor).insert(executors)
-}
-
-/** A draft resolution that cannot be saved as written; its message says why, for a person or the assistant. */
-export class DraftError extends Error {
-  override name = 'DraftError'
-}
-
-/** Checks the executors of a draft and puts the responsible one first; see withResponsible. */
-function checkExecutors(executors: DraftExecutor[]): DraftExecutor[] {
-  if (!Array.isArray(executors) || executors.length === 0) throw new DraftError('Резолюція має назвати виконавця')
-  const seen = new Set<string>()
-  for (const x of executors) {
-    if (!resolutionRoles.includes(x.role)) {
-      throw new DraftError(`Невідома роль «${String(x.role)}»: можливі ${resolutionRoles.join(', ')}`)
-    }
-    if (seen.has(x.executorId)) throw new DraftError('Кожен виконавець може бути названий лише раз')
-    seen.add(x.executorId)
-  }
-  if (executors.filter((x) => x.responsible).length > 1) throw new DraftError('Відповідальним може бути лише один')
-
-  return withResponsible(
-    executors.map((x) => ({ executorId: x.executorId, role: x.role, responsible: !!x.responsible })),
-  )
-}
-
-/**
- * The executors with exactly one responsible, put first: the one marked, else the first main executor, else the first
- * of them. Someone only kept informed or controlling can still be marked, as in DocNet.
- */
-function withResponsible(executors: DraftExecutor[]): DraftExecutor[] {
-  const marked = executors.find((x) => x.responsible) ?? executors.find((x) => x.role === 'MAIN') ?? executors[0]!
-  return [
-    { ...marked, responsible: true },
-    ...executors.filter((x) => x !== marked).map((x) => ({ ...x, responsible: false })),
-  ]
-}
-
-/**
- * Makes the appeal's assigned executor the draft's responsible one, or none without a draft or when DocNet already
- * names that person.
- */
-async function syncAssignment(remult: Remult, appealId: string, draft: ResolutionDraft | null): Promise<void> {
-  const appeal = await remult.repo(Appeal).findId(appealId)
-  if (appeal == null) return
-  const responsible = draft?.executors.find((x) => x.responsible)?.executorId ?? null
-  const assigned = responsible === appeal.executorId ? null : responsible
-  if (assigned === appeal.assignedExecutorId) return
-  await remult
-    .repo(Appeal)
-    .update(appealId, { assignedExecutorId: assigned, executorAssignedAt: assigned === null ? null : new Date() })
 }

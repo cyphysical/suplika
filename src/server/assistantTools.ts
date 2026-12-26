@@ -3,9 +3,24 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
-import { ResolutionDraft, resolutionRoles, type DraftExecutor } from '../shared/ResolutionDraft.js'
+import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/resolutionWriter.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
-import { DraftError, type Store } from './store.js'
+import type { DocnetActions } from './docnetActions.js'
+
+/**
+ * The text most of the department's resolution templates use (12 of 15, 2026-12-26), and their term: 14 calendar
+ * days, a day less than the law's 15. Templates are not imported; the assistant writes other values on request.
+ */
+const defaultResolutionText = 'Прошу опрацювати встановленим порядком'
+const defaultTermDays = 14
+
+/** Today plus the default term, as YYYY-MM-DD in Kyiv. */
+function defaultTerm(): string {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
+  const d = new Date(`${today}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + defaultTermDays)
+  return d.toISOString().slice(0, 10)
+}
 
 /** The most rows one tool call returns, so a reply stays small enough for the model. */
 const maxRows = 50
@@ -34,9 +49,6 @@ function appealView(a: Appeal) {
     citizen: a.citizenName,
     executorId: a.executorId,
     executor: a.executor,
-    assignedInSuplika: a.assignedExecutorId
-      ? { executorId: a.assignedExecutorId, executor: a.assignedExecutorName, notYetInDocNet: true }
-      : null,
     executionTerm: a.executionTerm,
     modifiedInDocNet: a.modifiedAt.toISOString(),
     hasScan: a.scanStored,
@@ -59,23 +71,13 @@ function citizenView(c: Citizen) {
   }
 }
 
-function draftView(d: ResolutionDraft) {
-  return {
-    text: d.text,
-    executionTerm: d.executionTerm,
-    executors: d.executors,
-    updatedAt: d.updatedAt.toISOString(),
-    sentToDocNet: false,
-  }
-}
-
 function executorView(e: Executor) {
   return {
     id: e.id,
     fullName: e.fullName,
     positions: e.positions,
     appealCount: e.appealCount,
-    // The workload: appeals not yet closed whose current executor they are.
+    // The workload: appeals not yet closed that they execute.
     openAppealCount: e.openAppealCount,
   }
 }
@@ -84,10 +86,14 @@ function executorView(e: Executor) {
  * The assistant's tools: read-only queries over Suplika's database, run on the server, and, with texts, reading an
  * appeal's document. They change nothing; imports, assignments and deletions stay in the interface.
  */
+/**
+ * The assistant's tools. Reading tools run on their own; create_resolution_in_docnet writes to DocNet, so it runs only
+ * once the person confirms it in the chat. Without actions, the assistant has no tool that writes.
+ */
 export function assistantTools(
   db: DataProvider,
   texts: AppealTexts | undefined,
-  drafts: Pick<Store, 'saveResolutionDraft' | 'deleteResolutionDraft'>,
+  actions: DocnetActions | undefined,
 ): ToolSet {
   const remult = new Remult(db)
   const appeals = remult.repo(Appeal)
@@ -153,74 +159,8 @@ export function assistantTools(
         if (!id && !regNumber) return { error: 'Потрібен id або regNumber' }
         const found = await appeals.find({ where: id ? { id } : { regNumber }, limit: 5 })
         if (found.length === 0) return { error: 'Звернення не знайдено' }
-        const written = await remult
-          .repo(ResolutionDraft)
-          .find({ where: { appealId: { $in: found.map((a) => a.id) } } })
-        return {
-          appeals: found.map((a) => {
-            const d = written.find((x) => x.appealId === a.id)
-            return { ...appealView(a), resolutionDraft: d ? draftView(d) : null }
-          }),
-        }
+        return { appeals: found.map(appealView) }
       },
-    }),
-
-    save_resolution_draft: tool({
-      description:
-        'Записати проєкт резолюції до звернення в Супліці, замість наявного проєкту. Лише в Супліці: у DocNet нічого не надсилається. Викликай, коли користувач просить розписати звернення, призначити виконавця чи змінити проєкт резолюції. Передавай увесь проєкт: текст, термін і всіх виконавців. Без тексту — «Прошу опрацювати встановленим порядком», без терміну — 14 календарних днів від сьогодні. Відповідальний — один; якщо не позначено, ним стає перший головний виконавець. ID виконавців бери з search_executors.',
-      inputSchema: jsonSchema<{ id: string; text?: string; executionTerm?: string; executors: DraftExecutor[] }>({
-        type: 'object',
-        properties: {
-          id: { type: 'string', description: 'ID звернення в Супліці' },
-          text: { type: 'string', description: 'Текст резолюції' },
-          executionTerm: { type: 'string', description: 'Термін виконання, РРРР-ММ-ДД' },
-          executors: {
-            type: 'array',
-            minItems: 1,
-            items: {
-              type: 'object',
-              properties: {
-                executorId: { type: 'string', description: 'ID виконавця в Супліці' },
-                role: {
-                  type: 'string',
-                  enum: [...resolutionRoles],
-                  description: 'MAIN головний, COEXECUTOR співвиконавець, CONTROLLER контролер, INFO до відома',
-                },
-                responsible: { type: 'boolean', description: 'Відповідальний за виконання' },
-              },
-              required: ['executorId', 'role'],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ['id', 'executors'],
-        additionalProperties: false,
-      }),
-      execute: async ({ id, text, executionTerm, executors }) => {
-        try {
-          const d = await drafts.saveResolutionDraft(id, {
-            text,
-            executionTerm,
-            executors: executors.map((x) => ({ ...x, responsible: !!x.responsible })),
-          })
-          return { appealId: id, resolutionDraft: draftView(d), sentToDocNet: false }
-        } catch (err) {
-          if (err instanceof DraftError) return { error: err.message }
-          throw err
-        }
-      },
-    }),
-
-    delete_resolution_draft: tool({
-      description:
-        'Видалити проєкт резолюції звернення в Супліці разом із призначенням виконавця, яке він зробив. Лише на прохання користувача.',
-      inputSchema: jsonSchema<{ id: string }>({
-        type: 'object',
-        properties: { id: { type: 'string', description: 'ID звернення в Супліці' } },
-        required: ['id'],
-        additionalProperties: false,
-      }),
-      execute: async ({ id }) => ({ appealId: id, deleted: await drafts.deleteResolutionDraft(id) }),
     }),
 
     search_citizens: tool({
@@ -356,6 +296,68 @@ export function assistantTools(
             return { appealId: id, ...documentText(await texts.recognize(id, instructions, false)) }
           } catch (err) {
             if (err instanceof AppealTextError) return { error: err.message }
+            throw err
+          }
+        },
+      }),
+    }),
+
+    ...(actions && {
+      create_resolution_in_docnet: tool({
+        description:
+          'Створити в DocNet проєкт резолюції до звернення: кому доручити, з якою роллю, з яким текстом і терміном. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті; підписує керівник у DocNet. Спершу запропонуй проєкт словами й узгодь його з користувачем, потім викликай. Без тексту — «Прошу опрацювати встановленим порядком», без терміну — 14 календарних днів від сьогодні. Відповідальний — рівно один. ID виконавців бери з search_executors. Можливо, лише поки звернення на розгляді.',
+        inputSchema: jsonSchema<{
+          id: string
+          text?: string
+          executionTerm?: string
+          executors: { executorId: string; role: ExecRole; responsible?: boolean }[]
+        }>({
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'ID звернення в Супліці' },
+            text: { type: 'string', description: 'Текст резолюції' },
+            executionTerm: { type: 'string', description: 'Термін виконання, РРРР-ММ-ДД' },
+            executors: {
+              type: 'array',
+              minItems: 1,
+              items: {
+                type: 'object',
+                properties: {
+                  executorId: { type: 'string', description: 'ID виконавця в Супліці' },
+                  role: {
+                    type: 'string',
+                    enum: [...execRoles],
+                    description: 'MAIN головний, COEXECUTOR співвиконавець, CONTROLLER контролер, INFO до відома',
+                  },
+                  responsible: { type: 'boolean', description: 'Відповідальний за виконання' },
+                },
+                required: ['executorId', 'role'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['id', 'executors'],
+          additionalProperties: false,
+        }),
+        needsApproval: true,
+        execute: async ({ id, text, executionTerm, executors }) => {
+          // With nobody marked, the first main executor answers for it, as in DocNet.
+          const marked =
+            executors.find((x) => x.responsible) ?? executors.find((x) => x.role === 'MAIN') ?? executors[0]
+          try {
+            const made = await actions.createDraftResolution(id, {
+              text: text?.trim() || defaultResolutionText,
+              executionTerm: executionTerm?.trim() || defaultTerm(),
+              executors: executors.map((x) => ({ ...x, responsible: x === marked })),
+            })
+            return {
+              appealId: id,
+              createdInDocNet: true,
+              state: 'Проєкт, не підписано',
+              responsibleSet: made.responsibleSet,
+            }
+          } catch (err) {
+            if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
             throw err
           }
         },

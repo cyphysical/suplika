@@ -31,6 +31,8 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
+import { DocnetActions } from './docnetActions.js'
+import { ResolutionWriter } from '../docnet/resolutionWriter.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
 
@@ -39,7 +41,8 @@ async function main(): Promise<void> {
   log(
     `settings: DocNet ${s.docnetInsecure ? 'without certificate checks' : 'with certificate checks'}, ` +
       `listening on ${s.host}:${s.port}, ${s.pageSize} appeals per DocNet request, ` +
-      `assistant ${s.assistant?.model ?? 'off'}, OCR ${s.ocr?.model ?? 'off'}`,
+      `assistant ${s.assistant?.model ?? 'off'}, OCR ${s.ocr?.model ?? 'off'}, ` +
+      `writes to DocNet ${s.docnetWrites ? 'on confirmation' : 'off'}`,
   )
   if (!isLoopback(s.host)) {
     log(`warning: ${s.host} is not a loopback address; the server has no authentication and serves citizens' scans`)
@@ -59,7 +62,17 @@ async function main(): Promise<void> {
   ExecutorsController.importer = new ExecutorImporter(client, store, { log })
   CitizensController.store = store
   ExecutorsController.store = store
-  ImportController.importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
+  const importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
+  ImportController.importer = importer
+  // Writes to DocNet happen only on a person's confirmation in the chat, and only when SUPLIKA_DOCNET_WRITES allows.
+  const actions = s.docnetWrites
+    ? new DocnetActions(
+        new ResolutionWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
+        store,
+        importer,
+        log,
+      )
+    : undefined
   const scans = new Scans(client, store, log)
   // OCR is Gemini in development; a model inside the regulator's infrastructure can replace it through the Ocr
   // interface (ocr.ts).
@@ -79,7 +92,7 @@ async function main(): Promise<void> {
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),
-      assistantRoutes(s.assistant, store, assistantTools(db, texts, store), log),
+      assistantRoutes(s.assistant, store, assistantTools(db, texts, actions), log),
     ],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })

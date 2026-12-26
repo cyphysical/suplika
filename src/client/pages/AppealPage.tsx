@@ -7,8 +7,6 @@ import {
   RotateCcwIcon,
   SaveIcon,
   ScanTextIcon,
-  FilePenLineIcon,
-  UserPenIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -28,14 +26,9 @@ import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
 import { EntityLink } from '@/components/EntityLink'
-import { draftChanged, textRecognized } from '@/assistant/events'
-import { ResolutionDraftCard, ResolutionDraftDialog, useResolutionDraft } from '@/resolutionDraft'
+import { appealChanged, textRecognized } from '@/assistant/events'
 import { Appeal } from '../../shared/Appeal'
-import { AppealsController } from '../../shared/AppealsController'
-import type { Citizen } from '../../shared/Citizen'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
-import { CitizenPicker } from './CitizenPicker'
-import { ExecutorPicker } from './ExecutorPicker'
 
 const repo = remult.repo(Appeal)
 
@@ -44,33 +37,17 @@ export function AppealPage() {
   const { id = '' } = useParams()
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
-  const [picking, setPicking] = useState(false)
-  const [assigning, setAssigning] = useState(false)
-  const [writing, setWriting] = useState(false)
-  // Incremented to load the appeal again after assigning a citizen or an executor, writing its draft resolution or
-  // refreshing it from DocNet.
+  // Incremented to load the appeal again after refreshing it from DocNet, here or through the assistant.
   const [reloads, setReloads] = useState(0)
-  const resolution = useResolutionDraft(id, reloads)
 
-  // The assistant wrote or deleted this appeal's draft: show it.
+  // The assistant changed this appeal in DocNet and Suplika read it back: show it.
   useEffect(() => {
     const onChanged = (e: Event) => {
       if ((e as CustomEvent<string>).detail === id) setReloads((n) => n + 1)
     }
-    window.addEventListener(draftChanged, onChanged)
-    return () => window.removeEventListener(draftChanged, onChanged)
+    window.addEventListener(appealChanged, onChanged)
+    return () => window.removeEventListener(appealChanged, onChanged)
   }, [id])
-
-  const assign = async (citizen: Citizen) => {
-    try {
-      await AppealsController.assignCitizen(id, citizen.id)
-      setPicking(false)
-      toast.success(`Призначено громадянина: ${citizen.fullName}`)
-      setReloads((n) => n + 1)
-    } catch (err) {
-      toast.error(`Не вдалося призначити громадянина: ${errorText(err)}`)
-    }
-  }
 
   useEffect(() => {
     let current = true
@@ -147,32 +124,16 @@ export function AppealPage() {
               <CardContent>
                 <dl className="grid gap-3 text-sm">
                   <Field label="Громадянин">
-                    <div className="flex items-center gap-2">
-                      {appeal.citizenId ? (
-                        <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
-                      ) : (
-                        <span className="text-muted-foreground">Невідомий</span>
-                      )}
-                      <IconButton
-                        variant="ghost"
-                        size="icon-sm"
-                        className="ml-auto"
-                        label="Призначити іншого громадянина"
-                        icon={<UserPenIcon />}
-                        onClick={() => setPicking(true)}
-                      />
-                    </div>
+                    {appeal.citizenId ? (
+                      <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
+                    ) : (
+                      <span className="text-muted-foreground">Невідомий</span>
+                    )}
                     {appeal.citizenAssignedAt && (
                       <p className="text-xs text-muted-foreground">
                         Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не надіслано в DocNet
                       </p>
                     )}
-                    <CitizenPicker
-                      open={picking}
-                      onOpenChange={setPicking}
-                      onPick={(c) => void assign(c)}
-                      currentId={appeal.citizenId}
-                    />
                   </Field>
                   <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
                   <Field label="Дата реєстрації">
@@ -183,49 +144,15 @@ export function AppealPage() {
                   </Field>
                   <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
                   <Field label="Виконавець">
-                    <div className="flex items-center gap-2">
-                      {appeal.assignedExecutorId ? (
-                        <ExecutorAvatar
-                          id={appeal.assignedExecutorId}
-                          name={appeal.assignedExecutorName ?? ''}
-                          withName
-                          pending
-                        />
-                      ) : appeal.executorId ? (
-                        <ExecutorAvatar
-                          id={appeal.executorId}
-                          name={appeal.executorName ?? appeal.executor ?? ''}
-                          withName
-                        />
-                      ) : (
-                        <span className={cn(!appeal.executor && 'text-muted-foreground')}>
-                          {appeal.executor ?? 'Не призначено'}
-                        </span>
-                      )}
-                      <IconButton
-                        variant="ghost"
-                        size="icon-sm"
-                        className="ml-auto"
-                        label="Призначити виконавця, лише в Супліці"
-                        icon={<UserPenIcon />}
-                        onClick={() => setAssigning(true)}
+                    {appeal.executorId ? (
+                      <ExecutorAvatar
+                        id={appeal.executorId}
+                        name={appeal.executorName ?? appeal.executor ?? ''}
+                        withName
                       />
-                    </div>
-                    {appeal.executorAssignedAt && (
-                      <p className="text-xs text-muted-foreground">
-                        Призначено в Супліці {formatDateTime(appeal.executorAssignedAt)}, ще не надіслано в DocNet
-                        {appeal.executorId || appeal.executor
-                          ? `; у DocNet: ${appeal.executorName ?? appeal.executor}`
-                          : ''}
-                      </p>
+                    ) : (
+                      (appeal.executor ?? 'Не призначено')
                     )}
-                    <ExecutorPicker
-                      open={assigning}
-                      onOpenChange={setAssigning}
-                      appealIds={[appeal.id]}
-                      appeal={appeal}
-                      onAssigned={() => setReloads((n) => n + 1)}
-                    />
                   </Field>
                   <Field label="Термін виконання">
                     {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
@@ -241,38 +168,8 @@ export function AppealPage() {
               </CardContent>
             </Card>
             <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <h2 className="font-semibold">Резолюції</h2>
-                {resolution.draft === null && (
-                  <IconButton
-                    variant="ghost"
-                    size="icon-sm"
-                    className="ml-auto"
-                    label="Написати резолюцію в Супліці"
-                    icon={<FilePenLineIcon />}
-                    onClick={() => setWriting(true)}
-                  />
-                )}
-              </div>
-              {resolution.draft && (
-                <ResolutionDraftCard
-                  draft={resolution.draft}
-                  names={resolution.names}
-                  onEdit={() => setWriting(true)}
-                  onDeleted={() => setReloads((n) => n + 1)}
-                />
-              )}
+              <h2 className="font-semibold">Резолюції</h2>
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
-              {resolution.draft !== undefined && (
-                <ResolutionDraftDialog
-                  open={writing}
-                  onOpenChange={setWriting}
-                  appeal={appeal}
-                  draft={resolution.draft}
-                  names={resolution.names}
-                  onSaved={() => setReloads((n) => n + 1)}
-                />
-              )}
             </section>
           </div>
         }

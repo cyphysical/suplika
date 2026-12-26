@@ -60,6 +60,8 @@ sync:
 # (op://vault/item/field), which this reads with the op CLI so the key itself is in no file. Unset, the assistant only
 # shows previews. SUPLIKA_ASSISTANT_MODEL and SUPLIKA_OCR_MODEL pick other models for the assistant and for reading
 # scans (default gemini-3.5-flash for both; gemma-4-26b-a4b-it also works, within Google's lower limits for it).
+# SUPLIKA_DOCNET_WRITES=allow lets the assistant offer changes in DocNet, each sent only once the person confirms it
+# in the chat; unset, it only reads.
 RESOLVE_SECRETS := case "$$GEMINI_API_KEY" in op://*) GEMINI_API_KEY="$$(op read "$$GEMINI_API_KEY")" || exit 1;; esac
 
 # The server's settings beyond .env.local's DOCNET_* and SUPLIKA_DATABASE_URL: SUPLIKA_PAGE_SIZE is the number of

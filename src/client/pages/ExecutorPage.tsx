@@ -39,7 +39,7 @@ export function ExecutorPage() {
       remult.repo(Executor).findId(id),
       named.then((ids) =>
         remult.repo(Appeal).find({
-          where: { $or: [{ executorId: id }, { assignedExecutorId: id }, { id: { $in: ids } }] },
+          where: { $or: [{ executorId: id }, { id: { $in: ids } }] },
           orderBy: { modifiedAt: 'desc', id: 'desc' },
         }),
       ),
