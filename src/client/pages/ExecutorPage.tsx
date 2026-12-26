@@ -4,7 +4,10 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { EntityTable } from '@/components/EntityTable'
-import { AppealsDocnetButton } from '@/components/RefreshButton'
+import { NewAppealsButton, RefreshButton } from '@/components/RefreshButton'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { ExecutorsController } from '../../shared/ExecutorsController'
+import { ImportController } from '../../shared/ImportController'
 import { appealDeletion } from '@/deletions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
@@ -14,7 +17,6 @@ import { Executor } from '../../shared/Executor'
 import { ResolutionExecutor } from '../../shared/Resolution'
 import { colour, initials } from '@/components/ExecutorAvatar'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { ImportDialog } from './ImportDialog'
 
 /** One executor: who they are, their stored appeals, and fetching their appeals from DocNet. */
 export function ExecutorPage() {
@@ -24,7 +26,6 @@ export function ExecutorPage() {
   const [executor, setExecutor] = useState<Executor | null>()
   const [appeals, setAppeals] = useState<Appeal[]>()
   const [error, setError] = useState<string>()
-  const [importing, setImporting] = useState(false)
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
 
@@ -54,6 +55,20 @@ export function ExecutorPage() {
       current = false
     }
   }, [id, reloads])
+
+  // The executor and their appeals as DocNet has them now, read in the background while the copy shows.
+  const refreshing = useRefreshOnOpen(
+    appeals === undefined ? '' : [id, ...appeals.map((a) => a.id)].join(','),
+    async () =>
+      (await ExecutorsController.refresh([id], freshSeconds)).refreshed +
+      (
+        await ImportController.refresh(
+          appeals!.map((a) => a.id),
+          freshSeconds,
+        )
+      ).refreshed,
+    () => setReloads((n) => n + 1),
+  )
 
   const back = (
     <Link
@@ -134,24 +149,21 @@ export function ExecutorPage() {
         getRowId={(a) => a.id}
         rowLabel={appealLabel}
         onRowClick={(a) => void navigate(`/appeals/${a.id}`)}
-        empty="У Супліці немає звернень, які виконує цей виконавець або де його названо в резолюції. Отримайте їх з DocNet."
+        empty="У Супліці немає звернень, які виконує цей виконавець або де його названо в резолюції. Отримайте нові звернення з DocNet."
         deletion={appealDeletion}
         onDeleted={() => setReloads((n) => n + 1)}
-        actions={(selected) => (
-          <AppealsDocnetButton
-            selected={selected}
-            importLabel="Отримати звернення виконавця з DocNet і вибрати, які імпортувати"
-            onImport={() => setImporting(true)}
-            onRefreshed={() => setReloads((n) => n + 1)}
-          />
-        )}
-      />
-
-      <ImportDialog
-        open={importing}
-        onOpenChange={setImporting}
-        onImported={() => setReloads((n) => n + 1)}
-        executorId={executor.id}
+        actions={(selected) =>
+          selected.length > 0 ? (
+            <RefreshButton
+              variant="default"
+              appealIds={selected}
+              label={`Оновити вибрані звернення з DocNet, з резолюціями (${selected.length})`}
+              onRefreshed={() => setReloads((n) => n + 1)}
+            />
+          ) : (
+            <NewAppealsButton onImported={() => setReloads((n) => n + 1)} running={refreshing} />
+          )
+        }
       />
     </div>
   )

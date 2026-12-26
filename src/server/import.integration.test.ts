@@ -28,21 +28,18 @@ describe.skipIf(baseUrl === '' || user === '' || testDatabaseUrl === '')(
       await t?.close()
     })
 
-    it('lists a week, imports some, lists them as imported, and downloads one scan', async () => {
+    it('fetches the last 30 days on an empty store, then nothing new, and downloads one scan', async () => {
       const importer = new Importer(client, t.store, { pageSize: 100, log: () => {}, now: () => new Date() })
 
-      const listed = await importer.list('7d')
-      expect(listed.every((a) => a.status === 'new')).toBe(true)
+      const { imported } = await importer.importNew()
+      expect((await importer.importNew()).imported).toBe(0)
 
-      const chosen = listed.slice(0, 5)
-      const { imported, appeals } = await importer.importSelected(chosen.map((a) => a.docnetId))
-      expect(imported).toBe(chosen.length)
-      expect(appeals.filter((a) => a.status === 'imported')).toHaveLength(chosen.length)
-
+      const appeals = await t.store.appealsByDocnetIds(
+        (await client.listAppeals({ limit: 50, order: 'newestFirst' })).map((a) => a.id),
+      )
       let scan = 'none tried'
-      const withDocument = appeals.find((a) => a.status === 'imported' && a.hasDocument)
-      if (withDocument) {
-        const [stored] = await t.store.appealsByDocnetIds([withDocument.docnetId])
+      const stored = appeals.find((a) => a.file !== null)
+      if (stored) {
         try {
           const s = await new Scans(client, t.store, () => {}).scan({
             appealId: stored!.id,
@@ -56,7 +53,7 @@ describe.skipIf(baseUrl === '' || user === '' || testDatabaseUrl === '')(
         }
       }
 
-      console.log(`listed ${listed.length} appeals of the last week, imported ${imported}; scan: ${scan}`)
+      console.log(`imported ${imported} appeals of the last 30 days; scan: ${scan}`)
     })
   },
 )

@@ -2,7 +2,7 @@ import { BackendMethod } from 'remult'
 
 /** What the controller needs from the server. The server's QuestionImporter implements it. */
 export interface QuestionsApi {
-  refresh(): Promise<{ groups: number; questions: number }>
+  refresh(maxAgeSeconds?: number): Promise<{ groups: number; questions: number }>
 }
 
 /** Keeps Suplika's copy of DocNet's classifier of appeals' questions: groups and questions. Runs on the server. */
@@ -15,11 +15,11 @@ export class QuestionsController {
    * updated, and those DocNet no longer has are removed. Returns how many groups and questions there now are.
    */
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'questions' })
-  static async refresh(): Promise<{ groups: number; questions: number }> {
+  static async refresh(maxAgeSeconds?: number): Promise<{ groups: number; questions: number }> {
     if (QuestionsController.importer === undefined) {
       throw new Error('questions: the server has not set QuestionsController.importer')
     }
 
-    return QuestionsController.importer.refresh()
+    return QuestionsController.importer.refresh(maxAgeSeconds)
   }
 }

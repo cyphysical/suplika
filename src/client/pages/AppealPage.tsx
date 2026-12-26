@@ -17,6 +17,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshButton } from '@/components/RefreshButton'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { ImportController } from '../../shared/ImportController'
 import { RegisterButton } from './RegisterButton'
 import { SplitView } from '@/components/SplitView'
 import { ResolutionTree } from '@/resolutions'
@@ -60,6 +62,13 @@ export function AppealPage() {
       current = false
     }
   }, [id, reloads])
+
+  // The appeal as DocNet has it now, read in the background while the copy shows.
+  const refreshing = useRefreshOnOpen(
+    id,
+    async () => (await ImportController.refresh([id], freshSeconds)).refreshed,
+    () => setReloads((n) => n + 1),
+  )
 
   const [view, setView] = useDocumentView()
   // Whether the text has been shown on this page; until then it is not read.
@@ -119,6 +128,7 @@ export function AppealPage() {
                     <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
                   )}
                   <RefreshButton
+                    running={refreshing}
                     appealIds={[appeal.id]}
                     label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}
                     onRefreshed={() => setReloads((n) => n + 1)}

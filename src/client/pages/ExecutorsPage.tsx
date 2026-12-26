@@ -11,6 +11,8 @@ import { errorText } from '@/errors'
 import { Executor } from '../../shared/Executor'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { ExecutorImportDialog } from './ExecutorImportDialog'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { ExecutorsController } from '../../shared/ExecutorsController'
 
 /** Executors per page. */
 const pageSize = 50
@@ -73,6 +75,18 @@ export function ExecutorsPage() {
 
   const onSearch = useCallback((q: string) => setParams(q ? { q } : {}), [setParams])
   const reload = () => setReloads((n) => n + 1)
+  // The rows on the screen, read from DocNet again when they show.
+  const refreshing = useRefreshOnOpen(
+    (executors ?? []).map((x) => x.id).join(','),
+    async () =>
+      (
+        await ExecutorsController.refresh(
+          executors!.map((x) => x.id),
+          freshSeconds,
+        )
+      ).refreshed,
+    reload,
+  )
 
   return (
     <>
@@ -90,7 +104,7 @@ export function ExecutorsPage() {
         actions={
           <IconButton
             label="Імпорт з DocNet: показати працівників на посадах і вибрати, кого імпортувати"
-            icon={<RefreshCwIcon />}
+            icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
             onClick={() => setImporting(true)}
           />
         }

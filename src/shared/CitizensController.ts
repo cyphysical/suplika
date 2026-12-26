@@ -27,6 +27,7 @@ export interface CitizenSearch {
 export interface CitizensApi {
   search(name: string, gender?: string): Promise<CitizenSearch>
   importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }>
+  refresh(citizenIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }>
 }
 
 /** What the controller needs from the store. The server's Store implements it. */
@@ -55,6 +56,16 @@ export class CitizensController {
   }
 
   /** Searches DocNet's register by name, and by gender code (F or M) when given, and stores nothing. */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
+  /**
+   * Reads the stored citizens with these Suplika IDs from DocNet again. With maxAgeSeconds, only those last read longer
+   * ago than that, as a page does when it opens. Returns how many it refreshed.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
+  static async refresh(citizenIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }> {
+    return api().refresh(citizenIds, maxAgeSeconds)
+  }
+
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'citizens' })
   static async search(name: string, gender?: string): Promise<CitizenSearch> {
     return api().search(name, gender)

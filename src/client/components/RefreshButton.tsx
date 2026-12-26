@@ -15,12 +15,15 @@ export function RefreshButton({
   label,
   onRefreshed,
   variant = 'outline',
+  running = false,
 }: {
   appealIds: string[]
   /** The tooltip. */
   label: string
   onRefreshed: () => void
   variant?: 'outline' | 'default'
+  /** Whether the page is already refreshing them in the background, for the arrows to turn. */
+  running?: boolean
 }) {
   const [busy, setBusy] = useState(false)
 
@@ -42,7 +45,7 @@ export function RefreshButton({
     <IconButton
       variant={variant}
       label={label}
-      icon={<RefreshCwIcon className={cn(busy && 'animate-spin')} />}
+      icon={<RefreshCwIcon className={cn((busy || running) && 'animate-spin')} />}
       disabled={busy}
       onClick={() => void refresh()}
     />
@@ -50,30 +53,32 @@ export function RefreshButton({
 }
 
 /**
- * The DocNet button of a table of appeals: with rows selected it reads them from DocNet again; with none, it opens the
- * import of new appeals. The refresh arrows for both, as both read from DocNet; the tooltip says which it will do.
+ * Stores the appeals DocNet created since the last fetch, and those that only now became visible; stored appeals stay
+ * as they are, as opening them refreshes them. The refresh arrows, as it reads from DocNet.
  */
-export function AppealsDocnetButton({
-  selected,
-  importLabel,
-  onImport,
-  onRefreshed,
-}: {
-  selected: string[]
-  importLabel: string
-  onImport: () => void
-  onRefreshed: () => void
-}) {
-  if (selected.length > 0) {
-    return (
-      <RefreshButton
-        variant="default"
-        appealIds={selected}
-        label={`Оновити вибрані звернення з DocNet, з резолюціями (${selected.length})`}
-        onRefreshed={onRefreshed}
-      />
-    )
+export function NewAppealsButton({ onImported, running = false }: { onImported: () => void; running?: boolean }) {
+  const [busy, setBusy] = useState(false)
+
+  const fetchNew = async () => {
+    setBusy(true)
+    try {
+      const { imported } = await ImportController.importNew()
+      if (imported > 0) toast.success(`Нові звернення з DocNet: ${imported}`)
+      else toast.info('Нових звернень у DocNet немає')
+      onImported()
+    } catch (err) {
+      toast.error(`Не вдалося отримати нові звернення з DocNet: ${errorText(err)}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  return <IconButton label={importLabel} icon={<RefreshCwIcon />} onClick={onImport} />
+  return (
+    <IconButton
+      label="Отримати нові звернення з DocNet"
+      icon={<RefreshCwIcon className={cn((busy || running) && 'animate-spin')} />}
+      disabled={busy}
+      onClick={() => void fetchNew()}
+    />
+  )
 }

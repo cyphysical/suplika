@@ -6,21 +6,26 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## Product
 
-- **The product is AI over DocNet, not another UI** (2026-12-26). A UI that edits what DocNet already edits only
-  duplicates DocNet's own screens. At its core Suplika is an MCP server to DocNet: tools that read DocNet through a
-  cache, add what DocNet lacks (OCR text, workload, search) and write to DocNet on confirmation. The chat in Suplika
-  is one client of those tools.
-- **Suplika's UI is read-only over DocNet's data:** it shows what it read from DocNet and never keeps changes of its
-  own waiting to be sent (no local drafts or reassignments), so nothing has to be reconciled with DocNet. Managing
-  Suplika's own cache and additions stays: import, refresh, deleting from the cache, correcting OCR text.
-- **Changes are drafted in the chat and confirmed by a person:** the assistant proposes in words, then calls a tool
-  that writes to DocNet; the tool waits for a click on a card showing exactly what will be sent, then the appeal is
-  refreshed from DocNet and the page shows DocNet's result. A form in the UI may come later only as a fallback.
+- **Suplika is to become the department's daily front for appeals, with DocNet behind it** (2026-12-26; replaces «the
+  UI is read-only»). Staff should do most of their work without opening DocNet, so every action is possible both in
+  the UI and in the chat: some prefer forms, and the UI is where a person checks the AI's work. At its core Suplika
+  is still a set of actions over DocNet (an MCP server to DocNet later): reads through a cache, additions DocNet lacks
+  (OCR text, workload, search), and writes to DocNet on confirmation.
+- **One server action per change, two ways to reach it:** a UI form and a chat tool call the same action, with the
+  same plan, preview, confirmation and checks (`DocnetActions`; `DocnetController` for screens). The chat is a faster
+  way to fill the form, not a separate path. Registering is the first with both.
+- **Writes go straight to DocNet, never to Suplika's copy:** an action writes to DocNet, reads the appeal back and
+  stores what DocNet holds; nothing is kept locally waiting to be sent (no local drafts or reassignments), so there
+  is nothing to reconcile, and DocNet's own rules (numbers, marks, filled-in fields) show as DocNet applied them.
+  Writing needs DocNet to be reachable; when it is not, the action fails and nothing is queued. A failed read-back
+  leaves the copy stale until the next refresh.
+- **Suplika's database is DocNet's cache plus Suplika's own data:** DocNet's records are written only by reading from
+  DocNet; OCR text and corrections, conversations, plans and the like are Suplika's and are written locally.
 - **Suplika works beside Megapolis.DocNet, which stays the system of record.** It reads from DocNet freely and writes
   to it only after a person confirms a preview of exactly what will be sent, and only when `SUPLIKA_DOCNET_WRITES`
   allows.
-- **Signing stays in DocNet.** Suplika creates unsigned drafts in DocNet; the head signs there, likely with a qualified
-  e-signature.
+- **Signing stays in DocNet for now.** Suplika creates unsigned drafts in DocNet; the head signs there with a qualified
+  e-signature (КЕП). Signing in Suplika is planned (see «Planned»).
 - **Suplika's database is test data during the prototype** (2026-12-24), so it may be sent to Gemini. Revisit before
   real appeals arrive; the README's personal-data rule still holds for real data.
 
@@ -72,13 +77,23 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 ## Data
 
 - **Suplika's IDs are UUIDv7; DocNet's IDs stay on the server,** never in the API.
-- **Import on demand, not a background sync:** list a period's appeals from DocNet, pick which to import. The listing
-  stays in server memory, so an import stores what DocNet returned, not what the browser sends.
+- **New appeals come with one button, without choosing** (2026-12-26; replaces a dialog listing a period's appeals to
+  tick, too hard to follow for the department's staff). It stores the appeals DocNet shows that Suplika lacks, among
+  those modified since 10 minutes before where the last fetch reached; before the first, the last 30 days. Where it
+  reached is the latest modification time it read, by DocNet's clock, so the two clocks need not agree, and is kept
+  on its own (`sync_marks`), as refreshing an appeal moves the appeal's time. The overlap catches records whose
+  transaction committed after their time; stored appeals are left as they are, since showing them refreshes them.
+- **Opening a page reads what it shows from DocNet again, in the background** (2026-12-26): the appeal page its appeal,
+  a list its visible page of rows, a citizen's or executor's page them and their appeals, the classifier page the
+  classifier. The page shows Suplika's copy at once and reloads it when the refresh brought anything; a failure keeps
+  the copy quietly. Anything read from DocNet in the last 60 seconds is not read again, so moving between pages does
+  not repeat requests. The explicit refresh buttons stay. Production's DocNet may be slower than the test server; if
+  refreshing on open is too slow there, it becomes a setting in Suplika's administration.
 - **«Оновити з DocNet» re-reads chosen appeals whatever their modification time,** because resolution changes do not
   change the appeal's (60 of 100 appeals, 2026-12-24).
 - **Scans are fetched when first viewed** and stored once per MD5, shared by appeals.
-- **Citizens come with their appeals or from a name search.** Reassigning a citizen in Suplika was removed with the
-  read-only UI; an older reassignment still stored is kept across imports.
+- **Citizens come with their appeals or from a name search.** Reassigning a citizen in Suplika's own records was
+  removed, since changes go to DocNet; an older reassignment still stored is kept across imports.
 - **No resolution templates in Suplika for now:** the department's 15 templates are mostly per executor and only fill
   in fields. Defaults are hard-coded from them: «Прошу опрацювати встановленим порядком», 14 calendar days; the
   assistant writes other values on request.
@@ -128,8 +143,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Direction is explicit in words:** «з DocNet» reads, «в DocNet» writes; no «синхронізувати». Toolbar buttons that
   read from DocNet show the refresh arrows (an up arrow will mark writes); the button importing ticked rows, a down
   arrow.
-- **One DocNet button on a table of appeals:** with nothing selected it imports new appeals; with rows selected it
-  refreshes them from DocNet.
+- **One DocNet button on a table of appeals:** with nothing selected it fetches new appeals; with rows selected it
+  refreshes them from DocNet. It turns while the page refreshes what it shows.
 - **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the
   right, with a handle between them to share the width, remembered across visits.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
@@ -173,7 +188,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
 - **Measure the assistant's classification** against the department's labels: all 16,201 appeals on the test server
   are classified.
-- **The import listing should also find appeals whose resolutions changed** in the period.
+- **Find what changed in DocNet without opening it:** a periodic check for appeals and resolutions modified since the
+  last check, so filters, counts, workload and the assistant's searches over appeals nobody opened stay current.
 - **A deadlines view** once tracking terms matters.
 - **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate
   (no passwords through Suplika); DocNet stays the source of truth for people and roles, which Suplika copies and maps

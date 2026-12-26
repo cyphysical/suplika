@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { errorText } from '@/errors'
 import { Question, QuestionGroup } from '../../shared/Question'
 import { QuestionsController } from '../../shared/QuestionsController'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 
 /** The classifier is small; the page shows all of it. */
 const limit = 1000
@@ -62,6 +63,16 @@ export function QuestionsPage() {
 
   const onSearch = useCallback((q: string) => setParams(q ? { q } : {}), [setParams])
 
+  // The classifier as DocNet has it now, read in the background while the copy shows.
+  const refreshingOnOpen = useRefreshOnOpen(
+    'questions',
+    async () => {
+      await QuestionsController.refresh(freshSeconds)
+      return 1
+    },
+    () => setReloads((r) => r + 1),
+  )
+
   const refresh = async () => {
     setRefreshing(true)
     try {
@@ -88,7 +99,7 @@ export function QuestionsPage() {
         <SearchInput value={query} onChange={onSearch} placeholder="Код, назва або підпитання" label="Пошук питань" />
         <IconButton
           label="Оновити з DocNet: групи питань і питання"
-          icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
+          icon={<RefreshCwIcon className={refreshing || refreshingOnOpen ? 'animate-spin' : undefined} />}
           disabled={refreshing}
           onClick={() => void refresh()}
         />

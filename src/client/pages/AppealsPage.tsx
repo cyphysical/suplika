@@ -6,13 +6,14 @@ import { ColumnFiltersContext, type ColumnFilters, type FilterOption } from '@/c
 import { EntityTable } from '@/components/EntityTable'
 import { resolutionStateName } from '@/resolutions'
 import { stateName } from '@/states'
-import { AppealsDocnetButton } from '@/components/RefreshButton'
+import { NewAppealsButton, RefreshButton } from '@/components/RefreshButton'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { ImportController } from '../../shared/ImportController'
 import { Pager } from '@/components/Pager'
 import { appealDeletion } from '@/deletions'
 import { errorText } from '@/errors'
 import { Appeal } from '../../shared/Appeal'
 import { Executor } from '../../shared/Executor'
-import { ImportDialog } from './ImportDialog'
 
 /** Appeals per page. */
 const pageSize = 50
@@ -79,7 +80,6 @@ export function AppealsPage() {
   const [appeals, setAppeals] = useState<Appeal[]>()
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
-  const [importing, setImporting] = useState(false)
   // Incremented to load the page again after an import or a deletion.
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
@@ -177,6 +177,18 @@ export function AppealsPage() {
   }
   const filtered = Object.values(chosen).some((v) => v.length > 0)
   const reload = () => setReloads((n) => n + 1)
+  // The rows on the screen, read from DocNet again when they show.
+  const refreshing = useRefreshOnOpen(
+    (appeals ?? []).map((a) => a.id).join(','),
+    async () =>
+      (
+        await ImportController.refresh(
+          appeals!.map((a) => a.id),
+          freshSeconds,
+        )
+      ).refreshed,
+    reload,
+  )
 
   return (
     <ColumnFiltersContext value={filters}>
@@ -199,14 +211,18 @@ export function AppealsPage() {
         }}
         columnVisibility={columnVisibility}
         onColumnVisibilityChange={setColumnVisibility}
-        actions={(selected) => (
-          <AppealsDocnetButton
-            selected={selected}
-            importLabel="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
-            onImport={() => setImporting(true)}
-            onRefreshed={reload}
-          />
-        )}
+        actions={(selected) =>
+          selected.length > 0 ? (
+            <RefreshButton
+              variant="default"
+              appealIds={selected}
+              label={`Оновити вибрані звернення з DocNet, з резолюціями (${selected.length})`}
+              onRefreshed={reload}
+            />
+          ) : (
+            <NewAppealsButton onImported={reload} running={refreshing} />
+          )
+        }
         footer={
           <Pager
             total={total}
@@ -217,7 +233,6 @@ export function AppealsPage() {
           />
         }
       />
-      <ImportDialog open={importing} onOpenChange={setImporting} onImported={reload} />
     </ColumnFiltersContext>
   )
 }

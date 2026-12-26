@@ -23,7 +23,15 @@ export class QuestionImporter implements QuestionsApi {
     this.#log = o.log
   }
 
-  async refresh(): Promise<{ groups: number; questions: number }> {
+  #refreshedAt = 0
+  #last = { groups: 0, questions: 0 }
+
+  /**
+   * Reads the classifier from DocNet and replaces Suplika's copy. With maxAgeSeconds, does nothing if it was read
+   * less long ago than that, as a page does when it opens.
+   */
+  async refresh(maxAgeSeconds?: number): Promise<{ groups: number; questions: number }> {
+    if (maxAgeSeconds && Date.now() - this.#refreshedAt < maxAgeSeconds * 1000) return this.#last
     const { groups, questions } = await this.#src.listQuestions()
     // DocNet answers an empty list, not an error, when the account lost access; that must not empty Suplika's copy.
     if (groups.length === 0 || questions.length === 0) {
@@ -55,7 +63,9 @@ export class QuestionImporter implements QuestionsApi {
     })
     this.#log(`questions: ${groups.length} question groups, ${questions.length} questions`)
 
-    return { groups: groups.length, questions: questions.length }
+    this.#refreshedAt = Date.now()
+    this.#last = { groups: groups.length, questions: questions.length }
+    return this.#last
   }
 }
 

@@ -5,6 +5,9 @@ import { remult } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { EntityTable } from '@/components/EntityTable'
 import { RefreshButton } from '@/components/RefreshButton'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { CitizensController } from '../../shared/CitizensController'
+import { ImportController } from '../../shared/ImportController'
 import { appealDeletion } from '@/deletions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { errorText } from '@/errors'
@@ -40,6 +43,20 @@ export function CitizenPage() {
       current = false
     }
   }, [id, reloads])
+
+  // The citizen and their appeals as DocNet has them now, read in the background while the copy shows.
+  useRefreshOnOpen(
+    appeals === undefined ? '' : [id, ...appeals.map((a) => a.id)].join(','),
+    async () =>
+      (await CitizensController.refresh([id], freshSeconds)).refreshed +
+      (
+        await ImportController.refresh(
+          appeals!.map((a) => a.id),
+          freshSeconds,
+        )
+      ).refreshed,
+    () => setReloads((n) => n + 1),
+  )
 
   const back = (
     <Link to="/citizens" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">

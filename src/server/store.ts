@@ -8,6 +8,7 @@ import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
 import { AssistantChat } from './AssistantChat.js'
 import { OcrText } from './OcrText.js'
+import { SyncMark } from './SyncMark.js'
 import { WritePlan } from './WritePlan.js'
 import { CorrectedText } from './CorrectedText.js'
 import { StoredFile } from './StoredFile.js'
@@ -25,6 +26,7 @@ export const entities = [
   AssistantChat,
   OcrText,
   WritePlan,
+  SyncMark,
   CorrectedText,
 ]
 
@@ -232,6 +234,45 @@ export class Store {
       )
       await replaceResolutions(remult, appeals)
     })
+  }
+
+  /** Of the stored appeals with these Suplika IDs, those last read from DocNet before the given time. */
+  async appealsImportedBefore(ids: string[], before: Date): Promise<string[]> {
+    if (ids.length === 0) return []
+    const found = await new Remult(this.#db)
+      .repo(Appeal)
+      .find({ where: { id: { $in: ids }, importedAt: { $lt: before } } })
+    return found.map((a) => a.id)
+  }
+
+  /**
+   * How far the fetches of new appeals have reached, by DocNet's clock: the saved mark or, before the first, the latest
+   * modification time among the stored appeals; undefined when there is neither.
+   */
+  async newAppealsReached(): Promise<Date | undefined> {
+    const r = new Remult(this.#db)
+    const mark = await r.repo(SyncMark).findId('new-appeals')
+    if (mark) return mark.reached
+    return (await r.repo(Appeal).findFirst({}, { orderBy: { modifiedAt: 'desc' } }))?.modifiedAt
+  }
+
+  /** Records how far the fetches of new appeals have reached; never moves the mark back. */
+  async setNewAppealsReached(reached: Date): Promise<void> {
+    const marks = new Remult(this.#db).repo(SyncMark)
+    const mark = await marks.findId('new-appeals')
+    if (!mark) await marks.insert({ id: 'new-appeals', reached })
+    else if (reached > mark.reached) await marks.update('new-appeals', { reached })
+  }
+
+  /** Of the stored citizens or executors with these Suplika IDs, the DocNet IDs of those read before the given time. */
+  async staleDocnetIds(kind: 'citizens' | 'executors', ids: string[], before?: Date): Promise<number[]> {
+    if (ids.length === 0) return []
+    const where = { id: { $in: ids }, ...(before ? { importedAt: { $lt: before } } : {}) }
+    const found =
+      kind === 'citizens'
+        ? await new Remult(this.#db).repo(Citizen).find({ where })
+        : await new Remult(this.#db).repo(Executor).find({ where })
+    return found.map((x) => x.docnetId)
   }
 
   /** Returns the DocNet IDs of the stored appeals with these Suplika IDs. */

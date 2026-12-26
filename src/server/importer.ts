@@ -5,13 +5,7 @@ import type {
   Executor as DocnetExecutor,
   Resolution as DocnetResolution,
 } from '../docnet/index.js'
-import {
-  periods,
-  type ImportApi,
-  type ImportStatus,
-  type ListedAppeal,
-  type Period,
-} from '../shared/ImportController.js'
+import type { ImportApi } from '../shared/ImportController.js'
 import type { AppealRecord, CitizenRecord, ExecutorRecord, ResolutionRecord, StoredAppeal } from './store.js'
 
 /** What listing reads from DocNet. The DocNet client satisfies it; tests use a fake. */
@@ -29,11 +23,24 @@ export interface ImportStore {
   saveAppeals(appeals: AppealRecord[]): Promise<void>
   saveCitizens(citizens: CitizenRecord[]): Promise<void>
   saveExecutors(executors: ExecutorRecord[]): Promise<void>
-  executorDocnetId(executorId: string): Promise<number | undefined>
   appealDocnetIds(ids: string[]): Promise<number[]>
+  /** Of the stored appeals with these Suplika IDs, those last read from DocNet before the given time. */
+  appealsImportedBefore(ids: string[], before: Date): Promise<string[]>
+  /** How far the fetches of new appeals have reached, by DocNet's clock, or undefined before the first. */
+  newAppealsReached(): Promise<Date | undefined>
+  setNewAppealsReached(reached: Date): Promise<void>
 }
 
-/** The message an import fails with when it selects an appeal the latest listing does not hold. */
+/** How far back the first fetch of new appeals reaches, when Suplika has none yet. */
+const firstFetchDays = 30
+
+/**
+ * How far before where the last fetch reached the next fetch of new appeals starts: DocNet stamps a record when it is
+ * written but another reader sees it only once its transaction commits, which may be later.
+ */
+const fetchOverlapMs = 10 * 60 * 1000
+
+/** The message an import fails with when it selects a record the latest listing does not hold. */
 export const staleListing = 'Список застарів, отримайте його з DocNet знову'
 
 const day = 24 * 60 * 60 * 1000
@@ -171,38 +178,6 @@ export function citizenRecord(c: DocnetCitizen): CitizenRecord {
   }
 }
 
-/** Whether the appeal is stored, and if so whether every field Suplika keeps is as DocNet has it now. */
-export function importStatus(a: AppealRecord, stored: StoredAppeal | undefined): ImportStatus {
-  if (stored === undefined) {
-    return 'new'
-  }
-
-  const time = (d: Date | null) => d?.getTime() ?? null
-  const same =
-    a.regNumber === stored.regNumber &&
-    time(a.regDate) === time(stored.regDate) &&
-    a.state === stored.state &&
-    a.modifiedAt.getTime() === stored.modifiedAt.getTime() &&
-    a.appealType === stored.appealType &&
-    a.executor === stored.executor &&
-    a.executionTerm === stored.executionTerm &&
-    a.docnetCitizenId === stored.docnetCitizenId &&
-    a.docnetExecutorId === stored.docnetExecutorId &&
-    a.docnetQuestionGroupId === stored.docnetQuestionGroupId &&
-    a.docnetQuestionId === stored.docnetQuestionId &&
-    a.docnetQuestionIds === stored.docnetQuestionIds &&
-    a.summary === stored.summary &&
-    a.citizenCategory === stored.citizenCategory &&
-    a.citizenSocialStatus === stored.citizenSocialStatus &&
-    a.repeatMark === stored.repeatMark &&
-    (a.file?.md5 ?? null) === stored.file?.md5 &&
-    (a.file?.size ?? null) === (stored.file?.size ?? null) &&
-    (a.file?.contentType ?? null) === (stored.file?.contentType ?? null) &&
-    (a.file?.revision ?? null) === (stored.file?.revision ?? null)
-
-  return same ? 'imported' : 'changed'
-}
-
 /** Options for an Importer. All are required; the server's entry point sets them. */
 export interface ImporterOptions {
   /** Appeals asked for at a time. */
@@ -213,15 +188,13 @@ export interface ImporterOptions {
 }
 
 /**
- * Lists appeals in DocNet for import and imports the selected ones. It keeps the latest listing in memory, so an
- * import stores what DocNet returned rather than what a request carries, and runs one import at a time.
+ * Brings appeals from DocNet into Suplika: those created since the last fetch, and stored ones read again. It runs one
+ * import at a time.
  */
 export class Importer implements ImportApi {
   readonly #src: Source
   readonly #store: ImportStore
   readonly #o: ImporterOptions
-  /** The latest listing, newest first. */
-  #listing: AppealRecord[] = []
   #imports: Promise<unknown> = Promise.resolve()
 
   constructor(src: Source, store: ImportStore, o: ImporterOptions) {
@@ -230,59 +203,51 @@ export class Importer implements ImportApi {
     this.#o = o
   }
 
-  async list(period: Period, executorId?: string): Promise<ListedAppeal[]> {
-    if (!Object.hasOwn(periods, period)) {
-      throw new Error(`Невідомий період: ${String(period)}`)
-    }
-
-    // Suplika's executor, to DocNet's person.
-    let docnetExecutorId: number | undefined
-    if (executorId !== undefined && executorId !== null) {
-      docnetExecutorId = await this.#store.executorDocnetId(executorId)
-      if (docnetExecutorId === undefined) throw new Error('Виконавця не знайдено')
-    }
-
-    const since = new Date(this.#o.now().getTime() - periods[period] * day)
-    // DocNet can filter on the fact executor only, which misses appeals still assigned by their resolution alone: all
-    // of the period's appeals are read, and filtered on the executor they resolve to.
-    const appeals = (await walkAppeals(this.#src, since, this.#o.pageSize)).filter(
-      (a) => docnetExecutorId === undefined || a.executorId === docnetExecutorId,
-    )
-    this.#listing = appeals.map(appealRecord).reverse()
-    this.#o.log(
-      `import: listed ${this.#listing.length} appeals modified in ${period}${executorId ? ' for one executor' : ''}`,
-    )
-
-    return this.#listed()
-  }
-
-  importSelected(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }> {
-    const run = this.#imports.then(() => this.#import(docnetIds))
+  /**
+   * Stores the appeals DocNet has that Suplika does not, among those modified since shortly before where the last
+   * fetch reached (or, before the first, in the last 30 days): every appeal created since the last fetch, and older
+   * ones that only now became visible or changed. Appeals already stored are left as they are.
+   */
+  importNew(): Promise<{ imported: number; since: string }> {
+    const run = this.#imports.then(() => this.#importNew())
     this.#imports = run.catch(() => {})
     return run
   }
 
-  async #import(docnetIds: number[]): Promise<{ imported: number; appeals: ListedAppeal[] }> {
-    const byId = new Map(this.#listing.map((a) => [a.docnetId, a]))
-    const selected = [...new Set(docnetIds)].map((id) => byId.get(id))
-    if (selected.some((a) => a === undefined)) {
-      throw new Error(staleListing)
-    }
+  async #importNew(): Promise<{ imported: number; since: string }> {
+    const latest = await this.#store.newAppealsReached()
+    const since =
+      latest === undefined
+        ? new Date(this.#o.now().getTime() - firstFetchDays * day)
+        : new Date(latest.getTime() - fetchOverlapMs)
+    const appeals = await walkAppeals(this.#src, since, this.#o.pageSize)
+    const stored = new Set((await this.#store.appealsByDocnetIds(appeals.map((a) => a.id))).map((a) => a.docnetId))
+    const fresh = appeals.filter((a) => !stored.has(a.id))
+    if (fresh.length > 0) await this.#save(fresh.map(appealRecord))
+    const reached = appeals.at(-1)?.modifiedAt
+    if (reached) await this.#store.setNewAppealsReached(reached)
+    this.#o.log(`import: ${fresh.length} new appeals of ${appeals.length} modified since ${since.toISOString()}`)
 
-    await this.#save(selected as AppealRecord[])
-    this.#o.log(`import: imported ${selected.length} appeals`)
-
-    return { imported: selected.length, appeals: await this.#listed() }
+    return { imported: fresh.length, since: since.toISOString() }
   }
 
-  refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }> {
-    const run = this.#imports.then(() => this.#refresh(appealIds))
+  /**
+   * Reads the stored appeals with these Suplika IDs from DocNet again. With maxAgeSeconds, only those last read longer
+   * ago than that, so that opening a page again soon after does not read them again.
+   */
+  refresh(appealIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number; missing: number }> {
+    const run = this.#imports.then(() => this.#refresh(appealIds, maxAgeSeconds))
     this.#imports = run.catch(() => {})
     return run
   }
 
-  async #refresh(appealIds: string[]): Promise<{ refreshed: number; missing: number }> {
-    const docnetIds = await this.#store.appealDocnetIds([...new Set(appealIds)])
+  async #refresh(appealIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number; missing: number }> {
+    let ids = [...new Set(appealIds)]
+    if (maxAgeSeconds !== undefined && maxAgeSeconds !== null) {
+      ids = await this.#store.appealsImportedBefore(ids, new Date(this.#o.now().getTime() - maxAgeSeconds * 1000))
+      if (ids.length === 0) return { refreshed: 0, missing: 0 }
+    }
+    const docnetIds = await this.#store.appealDocnetIds(ids)
     const appeals = await this.#src.appealsByIds(docnetIds)
     await this.#save(appeals.map(appealRecord))
     const missing = docnetIds.length - appeals.length
@@ -321,29 +286,5 @@ export class Importer implements ImportApi {
     await this.#store.saveAppeals(
       records.map((a) => ({ ...a, resolutions: (byAppeal.get(a.docnetId) ?? []).map(resolutionRecord) })),
     )
-  }
-
-  /** The latest listing with each appeal's status against the store as it is now. */
-  async #listed(): Promise<ListedAppeal[]> {
-    const stored = new Map(
-      (await this.#store.appealsByDocnetIds(this.#listing.map((a) => a.docnetId))).map((s) => [s.docnetId, s]),
-    )
-
-    return this.#listing.map((a) => {
-      const s = stored.get(a.docnetId)
-      return {
-        docnetId: a.docnetId,
-        appealId: s?.id,
-        regNumber: a.regNumber,
-        regDate: a.regDate?.toISOString() ?? null,
-        state: a.state,
-        modifiedAt: a.modifiedAt.toISOString(),
-        appealType: a.appealType,
-        executor: a.executor,
-        executionTerm: a.executionTerm,
-        hasDocument: a.file !== null,
-        status: importStatus(a, s),
-      }
-    })
   }
 }

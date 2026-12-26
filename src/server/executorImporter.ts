@@ -7,6 +7,7 @@ import type { ExecutorRecord, StoredExecutor } from './store.js'
 /** What the executor import reads from DocNet. The DocNet client satisfies it. */
 export interface ExecutorSource {
   listExecutors(signal?: AbortSignal): Promise<DocnetExecutor[]>
+  executorsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetExecutor[]>
 }
 
 /** What the executor import reads and writes. The Store satisfies it. */
@@ -14,6 +15,7 @@ export interface ExecutorStore {
   executorsByDocnetIds(ids: number[]): Promise<StoredExecutor[]>
   saveExecutors(executors: ExecutorRecord[]): Promise<void>
   linkExecutors(): Promise<number>
+  staleDocnetIds(kind: 'executors', ids: string[], before?: Date): Promise<number[]>
 }
 
 /** Lists DocNet's staff without storing them, and imports the ones selected from the latest listing, one at a time. */
@@ -34,6 +36,19 @@ export class ExecutorImporter implements ExecutorsApi {
     this.#listing = (await this.#src.listExecutors()).map(executorRecord)
     this.#log(`executors: listed ${this.#listing.length}`)
     return this.#listed()
+  }
+
+  /**
+   * Reads the stored executors with these Suplika IDs from DocNet again. With maxAgeSeconds, only those last read longer
+   * ago than that, as a page does when it opens. Returns how many it refreshed.
+   */
+  async refresh(executorIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }> {
+    const before = maxAgeSeconds ? new Date(Date.now() - maxAgeSeconds * 1000) : undefined
+    const ids = await this.#store.staleDocnetIds('executors', [...new Set(executorIds)], before)
+    if (ids.length === 0) return { refreshed: 0 }
+    const executors = await this.#src.executorsByIds(ids)
+    await this.#store.saveExecutors(executors.map(executorRecord))
+    return { refreshed: executors.length }
   }
 
   importSelected(

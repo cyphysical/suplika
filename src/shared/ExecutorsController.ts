@@ -17,6 +17,7 @@ export interface ListedExecutor {
 export interface ExecutorsApi {
   list(): Promise<ListedExecutor[]>
   importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; executors: ListedExecutor[] }>
+  refresh(executorIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }>
 }
 
 /** What the controller needs from the store. The server's Store implements it. */
@@ -45,6 +46,15 @@ export class ExecutorsController {
     }
 
     return ExecutorsController.store.deleteExecutors(ids)
+  }
+
+  /**
+   * Reads the stored executors with these Suplika IDs from DocNet again. With maxAgeSeconds, only those last read longer
+   * ago than that, as a page does when it opens. Returns how many it refreshed.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'executors' })
+  static async refresh(executorIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }> {
+    return api().refresh(executorIds, maxAgeSeconds)
   }
 
   /** Reads everyone who holds a position in DocNet, by name, and stores nothing. */

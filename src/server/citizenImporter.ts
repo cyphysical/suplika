@@ -8,6 +8,7 @@ import { citizenFieldNames, type CitizenRecord, type StoredCitizen } from './sto
 /** What the citizen import reads from DocNet. The DocNet client satisfies it. */
 export interface CitizenSource {
   searchCitizens(q: { name: string; gender?: string; limit: number }, signal?: AbortSignal): Promise<DocnetCitizen[]>
+  citizensByIds(ids: number[], signal?: AbortSignal): Promise<DocnetCitizen[]>
 }
 
 /** What the citizen import reads and writes. The Store satisfies it. */
@@ -15,6 +16,7 @@ export interface CitizenStore {
   citizensByDocnetIds(ids: number[]): Promise<StoredCitizen[]>
   saveCitizens(citizens: CitizenRecord[]): Promise<void>
   linkCitizens(): Promise<number>
+  staleDocnetIds(kind: 'citizens', ids: string[], before?: Date): Promise<number[]>
 }
 
 /** The fewest letters a search takes: shorter ones match much of the register. */
@@ -56,6 +58,19 @@ export class CitizenImporter implements CitizensApi {
     this.#o.log(`citizens: search found ${this.#found.length}${this.#more ? '+' : ''}`)
 
     return this.#listed()
+  }
+
+  /**
+   * Reads the stored citizens with these Suplika IDs from DocNet again. With maxAgeSeconds, only those last read longer
+   * ago than that, as a page does when it opens. Returns how many it refreshed.
+   */
+  async refresh(citizenIds: string[], maxAgeSeconds?: number): Promise<{ refreshed: number }> {
+    const before = maxAgeSeconds ? new Date(Date.now() - maxAgeSeconds * 1000) : undefined
+    const ids = await this.#store.staleDocnetIds('citizens', [...new Set(citizenIds)], before)
+    if (ids.length === 0) return { refreshed: 0 }
+    const citizens = await this.#src.citizensByIds(ids)
+    await this.#store.saveCitizens(citizens.map(citizenRecord))
+    return { refreshed: citizens.length }
   }
 
   importSelected(docnetIds: number[]): Promise<{ imported: number; appealsLinked: number; found: CitizenSearch }> {

@@ -14,6 +14,8 @@ import { errorText } from '@/errors'
 import { formatDay } from '@/format'
 import { Citizen } from '../../shared/Citizen'
 import { CitizenImportDialog } from './CitizenImportDialog'
+import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
+import { CitizensController } from '../../shared/CitizensController'
 
 /** Citizens per page. */
 const pageSize = 50
@@ -125,6 +127,18 @@ export function CitizensPage() {
     [setParams, gender, region, locality],
   )
   const reload = () => setReloads((n) => n + 1)
+  // The rows on the screen, read from DocNet again when they show.
+  const refreshing = useRefreshOnOpen(
+    (citizens ?? []).map((x) => x.id).join(','),
+    async () =>
+      (
+        await CitizensController.refresh(
+          citizens!.map((x) => x.id),
+          freshSeconds,
+        )
+      ).refreshed,
+    reload,
+  )
 
   return (
     <>
@@ -168,7 +182,7 @@ export function CitizensPage() {
         actions={
           <IconButton
             label="Імпорт з DocNet: знайти громадян за ПІБ і вибрати, кого імпортувати"
-            icon={<RefreshCwIcon />}
+            icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
             onClick={() => setImporting(true)}
           />
         }

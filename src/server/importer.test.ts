@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Appeal, AppealQuery } from '../docnet/index.js'
 import { errorMessage } from './errors.js'
-import { Importer, staleListing, walkAppeals, type ImportStore, type Source } from './importer.js'
+import { Importer, walkAppeals, type ImportStore, type Source } from './importer.js'
 import type { AppealRecord, StoredAppeal } from './store.js'
 
 const now = new Date('2026-12-24T12:00:00Z')
@@ -74,16 +74,26 @@ class FakeStore implements ImportStore {
 
   async saveExecutors(): Promise<void> {}
 
-  async executorDocnetId(): Promise<undefined> {
-    return undefined
-  }
-
   async appealDocnetIds(ids: string[]): Promise<number[]> {
     return [...this.appeals.values()].filter((a) => ids.includes(a.id)).map((a) => a.docnetId)
   }
 
   appeals = new Map<number, StoredAppeal>()
   saves = 0
+
+  async appealsImportedBefore(ids: string[]): Promise<string[]> {
+    return ids
+  }
+
+  reached: Date | undefined
+
+  async newAppealsReached(): Promise<Date | undefined> {
+    return this.reached
+  }
+
+  async setNewAppealsReached(reached: Date): Promise<void> {
+    this.reached = reached
+  }
 
   async appealsByDocnetIds(ids: number[]): Promise<StoredAppeal[]> {
     return ids.flatMap((id) => this.appeals.get(id) ?? [])
@@ -103,54 +113,52 @@ function importer(src: Source, st: ImportStore) {
   return new Importer(src, st, { pageSize: 100, log: () => {}, now: () => now })
 }
 
-describe('appeals listed for import', () => {
-  it('one week: lists the appeals modified in the last week, newest first, and stores nothing', async () => {
+describe('new appeals', () => {
+  it('first fetch: stores the appeals modified in the last 30 days', async () => {
     const src = new FakeSource()
-    src.appeals = [
-      docnetAppeal(1, ago(10 * day)),
-      docnetAppeal(2, ago(3 * day)),
-      docnetAppeal(3, ago(1 * day)),
-      docnetAppeal(4, ago(8 * day)),
-      docnetAppeal(5, ago(6 * day)),
-    ]
+    src.appeals = [docnetAppeal(1, ago(31 * day)), docnetAppeal(2, ago(29 * day)), docnetAppeal(3, ago(day))]
     const st = new FakeStore()
 
-    const listed = await importer(src, st).list('7d')
+    const result = await importer(src, st).importNew()
 
-    expect(listed.map((a) => a.docnetId)).toEqual([3, 2, 5])
-    expect(listed[0]).toMatchObject({ regNumber: '3/26', state: 'ONCONSIDERATION', hasDocument: true, status: 'new' })
-    expect(listed[0]!.modifiedAt).toBe(ago(day).toISOString())
-    expect(st.saves).toBe(0)
+    expect(result).toEqual({ imported: 2, since: ago(30 * day).toISOString() })
+    expect([...st.appeals.keys()].sort()).toEqual([2, 3])
   })
 
-  it.each([
-    ['1d', 1],
-    ['30d', 30],
-    ['90d', 90],
-    ['365d', 365],
-  ] as const)('%s reaches %i days back', async (period, days) => {
+  it('later fetches: start 10 minutes before where the last reached and leave stored ones as they are', async () => {
     const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(days * day - 1000)), docnetAppeal(2, ago(days * day + 1000))]
+    src.appeals = [docnetAppeal(1, ago(day))]
+    const st = new FakeStore()
+    const imp = importer(src, st)
+    await imp.importNew()
 
-    expect((await importer(src, new FakeStore()).list(period)).map((a) => a.docnetId)).toEqual([1])
+    // Changed in DocNet since, and a new one committed late with an earlier time.
+    src.appeals = [docnetAppeal(1, ago(day / 2), { state: 'ONEXECUTION' }), docnetAppeal(2, ago(day + 5 * 60 * 1000))]
+    const result = await imp.importNew()
+
+    expect(result).toEqual({ imported: 1, since: ago(day + 10 * 60 * 1000).toISOString() })
+    expect(st.appeals.get(1)!.state).toBe('ONCONSIDERATION')
+    expect(st.appeals.has(2)).toBe(true)
   })
 
-  it('unknown period: fails without asking DocNet', async () => {
+  it('runs one import at a time', async () => {
     const src = new FakeSource()
+    src.appeals = [docnetAppeal(1, ago(day)), docnetAppeal(2, ago(day / 2))]
+    let active = 0
+    let most = 0
+    const st = new FakeStore()
+    const save = st.saveAppeals.bind(st)
+    st.saveAppeals = async (a) => {
+      most = Math.max(most, ++active)
+      await new Promise((r) => setTimeout(r, 10))
+      await save(a)
+      active--
+    }
+    const imp = importer(src, st)
 
-    await expect(importer(src, new FakeStore()).list('2d' as '1d')).rejects.toThrow('Невідомий період')
-    expect(src.queries).toEqual([])
-  })
+    await Promise.all([imp.importNew(), imp.refresh(['uuid-1']), imp.importNew()])
 
-  it('an unregistered appeal and one without a document', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(day), { regNumber: '', regDate: undefined, file: undefined })]
-
-    expect((await importer(src, new FakeStore()).list('7d'))[0]).toMatchObject({
-      regNumber: null,
-      regDate: null,
-      hasDocument: false,
-    })
+    expect(most).toBe(1)
   })
 })
 
@@ -175,125 +183,6 @@ describe('appeals sharing a modification time', () => {
     const all = await walkAppeals(src, ago(2 * day), 100)
 
     expect(all.map((a) => a.id)).toEqual(src.appeals.map((a) => a.id))
-  })
-})
-
-describe('import status of listed appeals', () => {
-  it('marks stored appeals imported, and changed when DocNet differs', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(3 * day)), docnetAppeal(2, ago(2 * day)), docnetAppeal(3, ago(1 * day))]
-    const st = new FakeStore()
-    const imp = importer(src, st)
-    await imp.list('7d')
-    await imp.importSelected([1, 2])
-
-    // State changed in DocNet, with the modification time unchanged.
-    src.appeals[1] = docnetAppeal(2, ago(2 * day), { state: 'ONEXECUTION' })
-    const listed = await imp.list('7d')
-
-    expect(Object.fromEntries(listed.map((a) => [a.docnetId, a.status]))).toEqual({
-      1: 'imported',
-      2: 'changed',
-      3: 'new',
-    })
-    expect(listed.find((a) => a.docnetId === 1)!.appealId).toBe('uuid-1')
-    expect(listed.find((a) => a.docnetId === 3)!.appealId).toBeUndefined()
-  })
-
-  it.each<[string, Partial<Appeal>]>([
-    ['registration', { regNumber: '9/26' }],
-    ['registration date', { regDate: undefined }],
-    ['modification time', { modifiedAt: ago(1000) }],
-    ['document', { file: undefined }],
-  ])('a different %s is a change', async (_, extra) => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(day))]
-    const imp = importer(src, new FakeStore())
-    await imp.list('7d')
-    await imp.importSelected([1])
-
-    src.appeals = [docnetAppeal(1, ago(day), extra)]
-
-    expect((await imp.list('7d'))[0]!.status).toBe('changed')
-  })
-})
-
-describe('selected appeals imported', () => {
-  it('two of three: stores those two in one save, and the third stays new', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(3 * day)), docnetAppeal(2, ago(2 * day)), docnetAppeal(3, ago(1 * day))]
-    const st = new FakeStore()
-    const imp = importer(src, st)
-    await imp.list('7d')
-
-    const result = await imp.importSelected([1, 3])
-
-    expect(result.imported).toBe(2)
-    expect(st.saves).toBe(1)
-    expect([...st.appeals.keys()].sort()).toEqual([1, 3])
-    expect(st.appeals.get(1)!.file).toEqual({
-      contentType: 'application/pdf',
-      size: 3,
-      md5: '1'.padStart(32, '0'),
-      revision: 1,
-    })
-    expect(Object.fromEntries(result.appeals.map((a) => [a.docnetId, a.status]))).toEqual({
-      1: 'imported',
-      2: 'new',
-      3: 'imported',
-    })
-  })
-
-  it('changed appeal updated: gets the current fields and keeps its ID', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(day))]
-    const st = new FakeStore()
-    const imp = importer(src, st)
-    await imp.list('7d')
-    await imp.importSelected([1])
-    st.appeals.set(1, { ...st.appeals.get(1)!, id: 'kept-id' })
-
-    src.appeals = [docnetAppeal(1, ago(day / 2), { state: 'ONEXECUTION' })]
-    await imp.list('7d')
-    const result = await imp.importSelected([1])
-
-    expect(st.appeals.get(1)).toMatchObject({ id: 'kept-id', state: 'ONEXECUTION', modifiedAt: ago(day / 2) })
-    expect(result.appeals[0]).toMatchObject({ status: 'imported', appealId: 'kept-id' })
-  })
-
-  it('stale selection: an ID not in the latest listing fails and stores nothing', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(day))]
-    const st = new FakeStore()
-    const imp = importer(src, st)
-    await imp.list('7d')
-
-    await expect(imp.importSelected([1, 2])).rejects.toThrow(staleListing)
-    expect(st.saves).toBe(0)
-
-    // A server that restarted has no listing at all.
-    await expect(importer(src, st).importSelected([1])).rejects.toThrow(staleListing)
-  })
-
-  it('runs one import at a time', async () => {
-    const src = new FakeSource()
-    src.appeals = [docnetAppeal(1, ago(day)), docnetAppeal(2, ago(day / 2))]
-    let active = 0
-    let most = 0
-    const st = new FakeStore()
-    const save = st.saveAppeals.bind(st)
-    st.saveAppeals = async (a) => {
-      most = Math.max(most, ++active)
-      await new Promise((r) => setTimeout(r, 10))
-      await save(a)
-      active--
-    }
-    const imp = importer(src, st)
-    await imp.list('7d')
-
-    await Promise.all([imp.importSelected([1]), imp.importSelected([2]), imp.importSelected([1, 2])])
-
-    expect(most).toBe(1)
   })
 })
 
