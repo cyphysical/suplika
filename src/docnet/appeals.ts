@@ -36,6 +36,11 @@ export interface Appeal {
   questionIds?: number[]
   /** «Короткий зміст» (shortText); in the department's practice it starts with the chosen subtopic. */
   summary?: string
+  /** The citizen's «Категорія» and «Соціальний стан» as the appeal records them, by name. */
+  citizenCategory?: string
+  citizenSocialStatus?: string
+  /** Whether the appeal is a first or a repeated one («Первинне», «Повторне»…), by name (queryMarkID). */
+  repeatMark?: string
 }
 
 /** A citizen in DocNet's register (entity cdn_person). */
@@ -121,6 +126,26 @@ export interface Question {
   subtopics?: string
 }
 
+/** One of a citizen's appeals in DocNet, as the assistant compares them. */
+export interface CitizenAppeal {
+  id: number
+  regNumber: string | undefined
+  regDate: Date | undefined
+  state: string
+  /** The main question's code and name. */
+  question: string | undefined
+  summary: string | undefined
+  /** The DocNet ID of the person who executed it (the fact executor), and DocNet's caption of them. */
+  executorId: number | undefined
+  executor: string | undefined
+}
+
+/** An entry of one of DocNet's small lists for citizens, such as «Категорія» or «Соціальний стан». */
+export interface Option {
+  code: string
+  name: string
+}
+
 export interface Resolution {
   id: number
   /** The appeal's DocNet ID. */
@@ -185,6 +210,9 @@ export const appealAttrs = [
   'applTheme',
   'docThemeID',
   'docThemeManyID',
+  'categoryID.name',
+  'socialstatusID.name',
+  'queryMarkID.name',
   // A short text field, unlike the appeal's others: «Короткий зміст», a line or two.
   'shortText',
 ] as const
@@ -437,6 +465,71 @@ export class DocnetClient {
   }
 
   /** Returns every staff member who holds a position (has an assignment, org_employeeonstaff), with their positions. */
+  /**
+   * Returns the citizen's appeals that the account may see, newest registered first, at most limit. Appeals not yet
+   * registered come last.
+   */
+  async citizenAppeals(personId: number, limit: number, signal?: AbortSignal): Promise<CitizenAppeal[]> {
+    const rows = await this.#conn
+      .repository(appealEntity)
+      .attrs(
+        'ID',
+        'regNumber',
+        'regDate',
+        'mi_wfState',
+        'docThemeID.code',
+        'docThemeID.name',
+        'shortText',
+        'respExecutorEOSID.employeeID',
+        'respExecutorEOSID.caption',
+      )
+      .where('personID', 'equal', personId)
+      .orderByDesc('regDate')
+      .limit(limit)
+      .select(signal)
+
+    return rows.map((r) => ({
+      id: idAttr(r, 'ID')!,
+      regNumber: stringAttr(r, 'regNumber'),
+      regDate: timeAttr(r, 'regDate'),
+      state: stringAttr(r, 'mi_wfState') ?? '',
+      question:
+        [stringAttr(r, 'docThemeID.code'), stringAttr(r, 'docThemeID.name')].filter(Boolean).join(' ') || undefined,
+      summary: text(stringAttr(r, 'shortText')),
+      executorId: idAttr(r, 'respExecutorEOSID.employeeID'),
+      executor: stringAttr(r, 'respExecutorEOSID.caption'),
+    }))
+  }
+
+  /** Counts each citizen's appeals the account may see, by the citizen's DocNet ID. */
+  async appealCounts(personIds: number[], signal?: AbortSignal): Promise<Map<number, number>> {
+    const counts = new Map<number, number>()
+    for (let i = 0; i < personIds.length; i += inBatch) {
+      const rows = await this.#conn
+        .repository(appealEntity)
+        .attrs('ID', 'personID')
+        .where('personID', 'in', personIds.slice(i, i + inBatch))
+        .limit(10_000)
+        .select(signal)
+      for (const r of rows) {
+        const id = idAttr(r, 'personID')!
+        counts.set(id, (counts.get(id) ?? 0) + 1)
+      }
+    }
+    return counts
+  }
+
+  /** Reads DocNet's lists «Категорія» (cdn_personcategory) and «Соціальний стан» (cdn_personsocialstatus). */
+  async citizenOptions(signal?: AbortSignal): Promise<{ categories: Option[]; socialStatuses: Option[] }> {
+    const read = async (entity: string) =>
+      (await this.#conn.repository(entity).attrs('code', 'name').limit(1000).select(signal)).map((r) => ({
+        code: stringAttr(r, 'code') ?? '',
+        name: stringAttr(r, 'name') ?? '',
+      }))
+    const [categories, socialStatuses] = await Promise.all([read('cdn_personcategory'), read('cdn_personsocialstatus')])
+    return { categories, socialStatuses }
+  }
+
   /** Reads the classifier of appeals' questions: all its groups, and the questions DocNet offers for appeals. */
   async listQuestions(signal?: AbortSignal): Promise<{ groups: QuestionGroup[]; questions: Question[] }> {
     const [groups, questions] = await Promise.all([
@@ -706,6 +799,9 @@ function appealFromRow(row: Row): Appeal {
       .map(Number)
       .filter((n) => Number.isSafeInteger(n) && n > 0),
     summary: text(stringAttr(row, 'shortText')),
+    citizenCategory: stringAttr(row, 'categoryID.name'),
+    citizenSocialStatus: stringAttr(row, 'socialstatusID.name'),
+    repeatMark: stringAttr(row, 'queryMarkID.name'),
   }
 }
 

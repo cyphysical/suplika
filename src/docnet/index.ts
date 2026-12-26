@@ -11,6 +11,8 @@ export {
   DocnetClient,
   type Appeal,
   type Citizen,
+  type CitizenAppeal,
+  type Option,
   type CitizenAddress,
   type AppealQuery,
   type DocnetConfig,

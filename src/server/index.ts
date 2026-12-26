@@ -34,6 +34,7 @@ import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
 import { DocnetActions } from './docnetActions.js'
+import { DocnetLookups } from './docnetLookups.js'
 import { DocnetWriter } from '../docnet/docnetWriter.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
@@ -69,12 +70,7 @@ async function main(): Promise<void> {
   ImportController.importer = importer
   // Writes to DocNet happen only on a person's confirmation in the chat, and only when SUPLIKA_DOCNET_WRITES allows.
   const actions = s.docnetWrites
-    ? new DocnetActions(
-        new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
-        store,
-        importer,
-        log,
-      )
+    ? new DocnetActions(new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }), store, importer, log)
     : undefined
   const scans = new Scans(client, store, log)
   // OCR is Gemini in development; a model inside the regulator's infrastructure can replace it through the Ocr
@@ -95,7 +91,7 @@ async function main(): Promise<void> {
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),
-      assistantRoutes(s.assistant, store, assistantTools(db, texts, actions), log),
+      assistantRoutes(s.assistant, store, assistantTools(db, texts, actions, new DocnetLookups(client, store)), log),
     ],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })

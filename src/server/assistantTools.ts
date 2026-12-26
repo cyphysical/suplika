@@ -6,7 +6,8 @@ import { Executor } from '../shared/Executor.js'
 import { Question, QuestionGroup } from '../shared/Question.js'
 import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/docnetWriter.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
-import type { DocnetActions } from './docnetActions.js'
+import type { DocnetActions, PlannedChange } from './docnetActions.js'
+import type { DocnetLookups } from './docnetLookups.js'
 
 /**
  * The text most of the department's resolution templates use (12 of 15, 2026-12-26), and their term: 14 calendar
@@ -55,6 +56,9 @@ function appealView(a: Appeal) {
     mainQuestion: a.questionName,
     questions: a.questionNames?.split('\n') ?? [],
     summary: a.summary,
+    citizenCategory: a.citizenCategory,
+    citizenSocialStatus: a.citizenSocialStatus,
+    repeatMark: a.repeatMark,
     modifiedInDocNet: a.modifiedAt.toISOString(),
     hasScan: a.scanStored,
   }
@@ -99,6 +103,7 @@ export function assistantTools(
   db: DataProvider,
   texts: AppealTexts | undefined,
   actions: DocnetActions | undefined,
+  lookups: DocnetLookups,
 ): ToolSet {
   const remult = new Remult(db)
   const appeals = remult.repo(Appeal)
@@ -106,6 +111,22 @@ export function assistantTools(
   const executors = remult.repo(Executor)
   const questionGroups = remult.repo(QuestionGroup)
   const questions = remult.repo(Question)
+
+  /**
+   * The approval step of a tool that changes DocNet: always asks the person, and first plans the change, so the card
+   * shows what DocNet holds now and the write later refuses to overwrite anything changed since. A plan that fails
+   * leaves the write to refuse.
+   */
+  const plan =
+    <I extends { id: string }>(what: string, change: (input: I) => PlannedChange) =>
+    async (input: I, { toolCallId }: { toolCallId: string }) => {
+      if (actions) {
+        await actions.plan(toolCallId, input.id, change(input)).catch((err: unknown) => {
+          console.error(`assistant: planning ${what} ${toolCallId}: ${(err as Error).message}`)
+        })
+      }
+      return true
+    }
 
   return {
     search_appeals: tool({
@@ -225,6 +246,52 @@ export function assistantTools(
         const own = await appeals.find({ where: { citizenId: id }, limit: maxRows })
         return { citizen: citizenView(c), appeals: own.map(appealView) }
       },
+    }),
+
+    find_citizens_in_docnet: tool({
+      description:
+        'Знайти громадян у реєстрі DocNet за частиною ПІБ (наприклад, прізвищем, як у тексті звернення). Знайдені зберігаються в Супліці, тож їх ID можна передавати іншим інструментам. Для кожного — дата народження, адреса й скільки його звернень у DocNet: за ними відрізняй однофамільців. Запропонуй користувачеві кілька найімовірніших збігів і поясни чому.',
+      inputSchema: jsonSchema<{ name: string; limit?: number }>({
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Частина ПІБ, щонайменше 2 літери' },
+          limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Скільки показати, до 20; типово 10' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+      }),
+      execute: async ({ name, limit }) => {
+        try {
+          return await lookups.findCitizens(name, Math.min(Math.max(limit ?? 10, 1), 20))
+        } catch (err) {
+          return { error: (err as Error).message }
+        }
+      },
+    }),
+
+    get_citizen_appeals_in_docnet: tool({
+      description:
+        'Показати звернення громадянина в DocNet, від найновішого: номер, дату, стан, основне питання, короткий зміст і хто виконував (executorId — виконавець у Супліці, якщо він є). Якщо є попередні звернення, одразу скажи про це користувачеві й запропонуй доручити нове звернення тому, хто виконував останнє, зважаючи на його навантаження (openAppealCount у get_executor).',
+      inputSchema: jsonSchema<{ citizenId: string }>({
+        type: 'object',
+        properties: { citizenId: { type: 'string', description: 'ID громадянина в Супліці' } },
+        required: ['citizenId'],
+        additionalProperties: false,
+      }),
+      execute: async ({ citizenId }) => {
+        try {
+          return { citizenId, appeals: await lookups.citizenAppeals(citizenId, 20) }
+        } catch (err) {
+          return { error: (err as Error).message }
+        }
+      },
+    }),
+
+    get_citizen_options: tool({
+      description:
+        "Показати списки DocNet «Категорія» (пільгові та сімейні категорії, як-от «Багатодітна сім'я», «Одинока мати») і «Соціальний стан» (як-от «Пенсіонер», «Безробітний») з кодами, щоб запропонувати їх за текстом звернення.",
+      inputSchema: jsonSchema<Record<string, never>>({ type: 'object', properties: {}, additionalProperties: false }),
+      execute: () => lookups.citizenOptions(),
     }),
 
     get_question_classifier: tool({
@@ -386,13 +453,13 @@ export function assistantTools(
           required: ['id', 'executors'],
           additionalProperties: false,
         }),
-        needsApproval: true,
-        execute: async ({ id, text, executionTerm, executors }) => {
+        needsApproval: plan('resolution', () => ({ kind: 'resolution' })),
+        execute: async ({ id, text, executionTerm, executors }, { toolCallId }) => {
           // With nobody marked, the first main executor answers for it, as in DocNet.
           const marked =
             executors.find((x) => x.responsible) ?? executors.find((x) => x.role === 'MAIN') ?? executors[0]
           try {
-            const made = await actions.createDraftResolution(id, {
+            const made = await actions.createDraftResolution(toolCallId, id, {
               text: text?.trim() || defaultResolutionText,
               executionTerm: executionTerm?.trim() || defaultTerm(),
               executors: executors.map((x) => ({ ...x, responsible: x === marked })),
@@ -402,6 +469,45 @@ export function assistantTools(
               createdInDocNet: true,
               state: 'Проєкт, не підписано',
               responsibleSet: made.responsibleSet,
+            }
+          } catch (err) {
+            if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
+            throw err
+          }
+        },
+      }),
+
+      set_appeal_citizen_in_docnet: tool({
+        description:
+          'Вказати в DocNet громадянина, від якого звернення, так само, як це робить картка звернення в DocNet: ПІБ, стать, категорія, соціальний стан, місце роботи, адреса й контакти копіюються з реєстру та з його останнього звернення, а позначка повторності й попереднє звернення ставляться за правилами DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди громадянина (find_citizens_in_docnet), узгодь із користувачем, кого саме, і лише тоді викликай. categoryCode і socialStatusCode (з get_citizen_options) передавай, лише якщо текст звернення прямо вказує інше, ніж у реєстрі, і поясни це.',
+        inputSchema: jsonSchema<{ id: string; citizenId: string; categoryCode?: string; socialStatusCode?: string }>({
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'ID звернення в Супліці' },
+            citizenId: { type: 'string', description: 'ID громадянина в Супліці' },
+            categoryCode: { type: 'string', description: 'Код категорії, наприклад «7.13»' },
+            socialStatusCode: { type: 'string', description: 'Код соціального стану, наприклад «8.1»' },
+          },
+          required: ['id', 'citizenId'],
+          additionalProperties: false,
+        }),
+        needsApproval: plan('citizen', () => ({ kind: 'citizen' })),
+        execute: async ({ id, citizenId, categoryCode, socialStatusCode }, { toolCallId }) => {
+          try {
+            const repeat = await actions.setCitizen(toolCallId, id, {
+              citizenId,
+              categoryCode: categoryCode?.trim() || undefined,
+              socialStatusCode: socialStatusCode?.trim() || undefined,
+            })
+            const after = await appeals.findId(id)
+            return {
+              appealId: id,
+              changedInDocNet: true,
+              citizen: after?.citizenName,
+              category: after?.citizenCategory,
+              socialStatus: after?.citizenSocialStatus,
+              repeatMark: after?.repeatMark ?? repeat.repeatMark,
+              previousAppeal: repeat.previousAppeal,
             }
           } catch (err) {
             if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
@@ -424,10 +530,13 @@ export function assistantTools(
           required: ['id', 'groupCode', 'questionCode'],
           additionalProperties: false,
         }),
-        needsApproval: true,
-        execute: async ({ id, groupCode, questionCode, summary }) => {
+        needsApproval: plan('classification', (input: { id: string; summary?: string }) => ({
+          kind: 'classification',
+          summary: input.summary?.trim() || undefined,
+        })),
+        execute: async ({ id, groupCode, questionCode, summary }, { toolCallId }) => {
           try {
-            await actions.setClassification(id, {
+            await actions.setClassification(toolCallId, id, {
               groupCode: groupCode.trim(),
               questionCode: questionCode.trim(),
               summary: summary?.trim() || undefined,

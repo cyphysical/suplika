@@ -103,6 +103,9 @@ export function appealRecord(a: DocnetAppeal): AppealRecord {
     docnetQuestionId: a.questionId ?? null,
     docnetQuestionIds: a.questionIds?.length ? a.questionIds.join(',') : null,
     summary: a.summary ?? null,
+    citizenCategory: a.citizenCategory ?? null,
+    citizenSocialStatus: a.citizenSocialStatus ?? null,
+    repeatMark: a.repeatMark ?? null,
     file:
       a.file === undefined
         ? null
@@ -189,6 +192,9 @@ export function importStatus(a: AppealRecord, stored: StoredAppeal | undefined):
     a.docnetQuestionId === stored.docnetQuestionId &&
     a.docnetQuestionIds === stored.docnetQuestionIds &&
     a.summary === stored.summary &&
+    a.citizenCategory === stored.citizenCategory &&
+    a.citizenSocialStatus === stored.citizenSocialStatus &&
+    a.repeatMark === stored.repeatMark &&
     (a.file?.md5 ?? null) === stored.file?.md5 &&
     (a.file?.size ?? null) === (stored.file?.size ?? null) &&
     (a.file?.contentType ?? null) === (stored.file?.contentType ?? null) &&

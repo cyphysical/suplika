@@ -45,10 +45,23 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   `createResolutionProjects` makes the unsigned draft from it and removes the temporary one. The signer is whoever
   considers the appeal; the maker, the integration account's post. DocNet drops the responsible mark, so it is set
   again afterwards. All writes live in one class (`DocnetWriter`), apart from the reading client.
+- **Every write is planned, and refuses to overwrite what changed since** (2026-12-26), like Terraform's saved plan,
+  not its reconciliation: Suplika keeps no desired state to re-apply. When a change is proposed, the appeal is
+  refreshed from DocNet and the plan stores what DocNet holds in exactly the fields the change will set (for a draft
+  resolution, the appeal's resolutions); the card shows that state. Confirmed, the write takes DocNet's lock, reads
+  those fields again, and refuses if any differ, naming them; otherwise it updates with the modification time just
+  read, so DocNet's own optimistic check covers the rest. Comparing only the fields written lets unrelated edits pass
+  and does not depend on `mi_modifyDate`'s one-second precision. Whatever the outcome, the appeal is refreshed after.
+  Plans are stored in the database (`write_plans`), by the assistant's tool call ID.
 - **A classification is written as DocNet's appeal card does it:** group and main question by code, the question
   checked to belong to the group, the main question replacing the previous one in the appeal's list of questions
   (`docThemeManyID`), «Короткий зміст» only when given. The appeal is locked (`Temp`) for the update, so a card open
   in DocNet makes the write fail rather than be overwritten.
+- **A citizen is linked to an appeal as DocNet's card does it** when a citizen is picked: name, sex, category, social
+  status, place of work, region and classification from the person's card (`cdn_person`); address and contacts from
+  their latest other appeal, else from their address record; the repeat mark and previous appeal from DocNet's own
+  `getPreviousAppealData`, only before the appeal is reviewed. A category or social status from the appeal's text may
+  replace the card's.
 
 ## Data
 
@@ -69,6 +82,11 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Appeals bring their classification:** the group (`applTheme`), «Основне питання» (`docThemeID`), all its
   questions (`docThemeManyID`) and «Короткий зміст» (`shortText`). Suplika keeps DocNet's IDs and shows names from its
   copy of the classifier, on the appeal page and as columns of the appeals list.
+- **Appeals also bring the citizen's «Категорія», «Соціальний стан» and the repeat mark** by name. These are the
+  appeal's own copies, filled from the citizen's card when the citizen is picked; DocNet has no family or material
+  status as such, «Категорія» holds those (such as «Багатодітна сім'я»). Every appeal since 2024 has both.
+- **Citizens the assistant finds in DocNet are stored in Suplika** like imported ones, so it refers to them by
+  Suplika's ID; DocNet's IDs stay on the server.
 - **An entry DocNet deleted is removed from Suplika's copy on the next refresh,** while nothing in Suplika refers to
   it. DocNet deletes softly (`mi_deleteDate`) and hides deleted entries: 40 groups of an earlier edition were deleted in
   2018 and replaced under the same codes. Retired questions were instead kept with «-» before the code. A refresh that
@@ -124,8 +142,10 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
   recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
   (the AI SDK's `needsApproval`), `get_question_classifier`, and `set_appeal_classification_in_docnet`, also on
-  approval, so the assistant can check an appeal's classification against its text and correct it; conversations
-  persist. The tools are to move into the MCP server.
+  approval, so the assistant can check an appeal's classification against its text and correct it; DocNet citizen
+  search, a citizen's appeals in DocNet with who executed them, and `set_appeal_citizen_in_docnet` on approval, so it
+  can find the citizen named in the text, point out earlier appeals and propose the last one's executor;
+  conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
 

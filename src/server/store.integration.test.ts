@@ -20,6 +20,9 @@ const appeal = (docnetId: number, modifiedAt: string, extra: Partial<AppealRecor
   docnetQuestionId: null,
   docnetQuestionIds: null,
   summary: null,
+  citizenCategory: null,
+  citizenSocialStatus: null,
+  repeatMark: null,
   file: scan('a'.repeat(32)),
   ...extra,
 })

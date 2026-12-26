@@ -9,6 +9,7 @@ import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { Button } from '@/components/ui/button'
 import { formatDay } from '@/format'
 import { Appeal } from '../../shared/Appeal'
+import { Citizen } from '../../shared/Citizen'
 import { Executor } from '../../shared/Executor'
 import { Question, QuestionGroup } from '../../shared/Question'
 
@@ -172,6 +173,84 @@ export function ClassificationApproval({
         ))}
       </dl>
       {!input.summary?.trim() && <p className="text-xs text-muted-foreground">«Короткий зміст» лишається як є.</p>}
+      <Decision decided={decided} onDecide={onDecide} />
+    </div>
+  )
+}
+
+/** The citizen the assistant proposes, as set_appeal_citizen_in_docnet takes it. */
+interface CitizenInput {
+  id: string
+  citizenId: string
+  categoryCode?: string
+  socialStatusCode?: string
+}
+
+/** The confirmation of linking a citizen to an appeal in DocNet: who it is now, who it will be, and what comes with it. */
+export function CitizenApproval({
+  input,
+  decided,
+  onDecide,
+}: {
+  input: CitizenInput
+  decided: boolean | undefined
+  onDecide: (approved: boolean) => void
+}) {
+  const [appeal, setAppeal] = useState<Appeal | null>()
+  const [citizen, setCitizen] = useState<Citizen | null>()
+
+  useEffect(() => {
+    let current = true
+    Promise.all([remult.repo(Appeal).findId(input.id), remult.repo(Citizen).findId(input.citizenId)])
+      .then(([a, c]) => {
+        if (!current) return
+        setAppeal(a ?? null)
+        setCitizen(c ?? null)
+      })
+      .catch(() => current && setAppeal(null))
+    return () => {
+      current = false
+    }
+  }, [input.id, input.citizenId])
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">
+        Вказати в DocNet громадянина для звернення {appeal?.regNumber ?? (appeal === null ? input.id : 'без номера')}?
+      </p>
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-2">
+        <dt className="text-muted-foreground">Громадянин</dt>
+        <dd className="space-y-0.5">
+          {appeal?.citizenName && appeal.citizenId !== input.citizenId && (
+            <p className="text-muted-foreground line-through">{appeal.citizenName}</p>
+          )}
+          <p>{citizen ? citizen.fullName : citizen === null ? input.citizenId : '…'}</p>
+          {citizen && (
+            <p className="text-xs text-muted-foreground">
+              {[citizen.birthDate && `нар. ${formatDay(citizen.birthDate)}`, citizen.address]
+                .filter(Boolean)
+                .join(', ')}
+            </p>
+          )}
+        </dd>
+        {input.categoryCode && (
+          <>
+            <dt className="text-muted-foreground">Категорія</dt>
+            <dd>код {input.categoryCode}, замість указаної в реєстрі</dd>
+          </>
+        )}
+        {input.socialStatusCode && (
+          <>
+            <dt className="text-muted-foreground">Соціальний стан</dt>
+            <dd>код {input.socialStatusCode}, замість указаного в реєстрі</dd>
+          </>
+        )}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Як і картка DocNet, запис скопіює з реєстру ПІБ, стать, {input.categoryCode ? '' : 'категорію, '}
+        {input.socialStatusCode ? '' : 'соціальний стан, '}місце роботи й регіон, адресу й контакти з останнього
+        звернення громадянина, а позначку повторності й попереднє звернення поставить за правилами DocNet.
+      </p>
       <Decision decided={decided} onDecide={onDecide} />
     </div>
   )

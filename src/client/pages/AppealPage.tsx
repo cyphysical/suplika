@@ -135,6 +135,12 @@ export function AppealPage() {
                       </p>
                     )}
                   </Field>
+                  {(appeal.citizenCategory || appeal.citizenSocialStatus) && (
+                    <Field label="Категорія, соціальний стан">
+                      {[appeal.citizenCategory, appeal.citizenSocialStatus].filter(Boolean).join('; ')}
+                    </Field>
+                  )}
+                  {appeal.repeatMark && <Field label="Повторність">{appeal.repeatMark}</Field>}
                   <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
                   <Field label="Дата реєстрації">
                     {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}

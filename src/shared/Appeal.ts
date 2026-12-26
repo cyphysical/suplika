@@ -195,6 +195,18 @@ export class Appeal {
   @Fields.string({ allowNull: true })
   summary: string | null = null
 
+  /** The citizen's «Категорія» as the appeal records it, such as «Багатодітна сім'я». */
+  @Fields.string({ dbName: 'citizen_category', allowNull: true })
+  citizenCategory: string | null = null
+
+  /** The citizen's «Соціальний стан» as the appeal records it, such as «Пенсіонер». */
+  @Fields.string({ dbName: 'citizen_social_status', allowNull: true })
+  citizenSocialStatus: string | null = null
+
+  /** Whether the appeal is a first or a repeated one: «Первинне», «Повторне», «Дублетне»… */
+  @Fields.string({ dbName: 'repeat_mark', allowNull: true })
+  repeatMark: string | null = null
+
   @Fields.string({ dbName: 'file_content_type', allowNull: true })
   fileContentType: string | null = null
 

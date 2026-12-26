@@ -8,6 +8,7 @@ import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
 import { AssistantChat } from './AssistantChat.js'
 import { OcrText } from './OcrText.js'
+import { WritePlan } from './WritePlan.js'
 import { CorrectedText } from './CorrectedText.js'
 import { StoredFile } from './StoredFile.js'
 
@@ -23,6 +24,7 @@ export const entities = [
   StoredFile,
   AssistantChat,
   OcrText,
+  WritePlan,
   CorrectedText,
 ]
 
@@ -49,6 +51,9 @@ export interface AppealRecord {
   docnetQuestionIds: string | null
   /** «Короткий зміст». */
   summary: string | null
+  citizenCategory: string | null
+  citizenSocialStatus: string | null
+  repeatMark: string | null
   /** Every resolution on the appeal, in DocNet's order; undefined to keep the stored ones. */
   resolutions?: ResolutionRecord[]
 }
@@ -219,6 +224,9 @@ export class Store {
             docnetQuestionId: a.docnetQuestionId,
             docnetQuestionIds: a.docnetQuestionIds,
             summary: a.summary,
+            citizenCategory: a.citizenCategory,
+            citizenSocialStatus: a.citizenSocialStatus,
+            repeatMark: a.repeatMark,
           },
         })),
       )
@@ -259,6 +267,9 @@ export class Store {
       docnetQuestionId: a.docnetQuestionId,
       docnetQuestionIds: a.docnetQuestionIds,
       summary: a.summary,
+      citizenCategory: a.citizenCategory,
+      citizenSocialStatus: a.citizenSocialStatus,
+      repeatMark: a.repeatMark,
       file:
         a.fileMd5 === null
           ? null
@@ -471,6 +482,25 @@ export class Store {
   /** Returns Suplika's executor with this ID's DocNet ID, or undefined when there is none. */
   async executorDocnetId(executorId: string): Promise<number | undefined> {
     return (await new Remult(this.#db).repo(Executor).findId(executorId))?.docnetId
+  }
+
+  /** Stores a write's plan under its ID, unless one is already stored: a plan, once made, stays as it was. */
+  async savePlan(id: string, appealId: string, expected: Record<string, unknown>): Promise<void> {
+    const plans = new Remult(this.#db).repo(WritePlan)
+    if ((await plans.findId(id)) === undefined) {
+      await plans.insert({ id, appealId, expected, plannedAt: new Date() })
+    }
+  }
+
+  /** Returns the write's plan, if one was stored. */
+  async plan(id: string): Promise<{ appealId: string; expected: Record<string, unknown> } | undefined> {
+    const p = await new Remult(this.#db).repo(WritePlan).findId(id)
+    return p ? { appealId: p.appealId, expected: p.expected } : undefined
+  }
+
+  /** Returns the DocNet ID of the stored citizen with this Suplika ID, if there is one. */
+  async citizenDocnetId(citizenId: string): Promise<number | undefined> {
+    return (await new Remult(this.#db).repo(Citizen).findId(citizenId))?.docnetId
   }
 
   /** Returns the stored citizens with the given DocNet IDs. */

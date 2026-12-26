@@ -1,6 +1,6 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
-import { ClassificationApproval, ResolutionApproval } from '@/assistant/Approval'
+import { CitizenApproval, ClassificationApproval, ResolutionApproval } from '@/assistant/Approval'
 import { toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
@@ -242,6 +242,9 @@ const approvalCards: Record<
 > = {
   create_resolution_in_docnet: ({ input, ...rest }) => (
     <ResolutionApproval input={input as Parameters<typeof ResolutionApproval>[0]['input']} {...rest} />
+  ),
+  set_appeal_citizen_in_docnet: ({ input, ...rest }) => (
+    <CitizenApproval input={input as Parameters<typeof CitizenApproval>[0]['input']} {...rest} />
   ),
   set_appeal_classification_in_docnet: ({ input, ...rest }) => (
     <ClassificationApproval input={input as Parameters<typeof ClassificationApproval>[0]['input']} {...rest} />

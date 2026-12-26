@@ -37,9 +37,126 @@ export interface Classification {
   summary?: string
 }
 
+/** A citizen to link to an appeal, by DocNet's IDs, with optional corrections by the lists' codes. */
+export interface CitizenLink {
+  appealId: number
+  personId: number
+  /** A «Категорія» code, such as «7.13», to use instead of the one on the person's card. */
+  categoryCode?: string
+  /** A «Соціальний стан» code, such as «8.1», to use instead of the one on the person's card. */
+  socialStatusCode?: string
+}
+
+/** The appeal's address fields, as DocNet's card copies them (addrDetailsAttributeList). */
+const addressAttrs = [
+  'indexNumber',
+  'localityAddress',
+  'district',
+  'streetType',
+  'streetName',
+  'numBuilding',
+  'numHousing',
+  'roomType',
+  'roomNumber',
+] as const
+
+/**
+ * The repeat mark DocNet's card gives an appeal whose citizen has earlier appeals (setValueForQueryMark): «Повторне»
+ * (REPEAT1) unless the latest earlier one came through a different correspondent, which makes it «Дублетне» (REPEAT2).
+ */
+export function repeatCode(coverCorrespID: unknown, previous: Row[]): string {
+  let code: string
+  if (coverCorrespID) {
+    code = previous[0]!.coverCorrespID === coverCorrespID ? 'REPEAT1' : 'REPEAT2'
+  } else {
+    code = previous[0]!.coverCorrespID ? 'REPEAT2' : 'REPEAT1'
+  }
+  return previous.length > 1 && previous[0]!.coverCorrespID !== previous[1]!.coverCorrespID ? 'REPEAT1' : code
+}
+
 /** A write DocNet refused, or one the appeal's state does not allow; the message says why, in Ukrainian. */
 export class DocnetWriteError extends Error {
   override name = 'DocnetWriteError'
+}
+
+/**
+ * A write refused because DocNet changed since the write was planned: someone else changed the fields it would set, or
+ * the appeal's resolutions. Nothing was written; the message names what changed.
+ */
+export class DocnetConflictError extends DocnetWriteError {
+  override name = 'DocnetConflictError'
+}
+
+/**
+ * What a write expects DocNet to still hold, read when the write was planned: the appeal's values of the fields it
+ * sets, by attribute. The write compares them again with DocNet under the lock and refuses if any differ.
+ */
+export type Expected = Record<string, unknown>
+
+/** What a draft resolution expects: the appeal's resolutions when it was planned. */
+export interface ExpectedResolutions {
+  resolutionIds: number[]
+}
+
+/** The appeal's attributes a classification sets; «Короткий зміст» only when it changes. */
+export function classificationAttrs(c: { summary?: string }): string[] {
+  return ['applTheme', 'docThemeID', 'docThemeManyID', ...(c.summary === undefined ? [] : ['shortText'])]
+}
+
+/** The appeal's attributes linking a citizen sets, as DocNet's card does. */
+export const citizenLinkAttrs = [
+  'personID',
+  'lastName',
+  'firstName',
+  'middleName',
+  'sexType',
+  'socialstatusID',
+  'categoryID',
+  'workPlacePos',
+  'regionID',
+  'classID',
+  'indexNumber',
+  'localityAddress',
+  'district',
+  'streetType',
+  'streetName',
+  'numBuilding',
+  'numHousing',
+  'roomType',
+  'roomNumber',
+  'phoneNumber',
+  'emailAddress',
+  'queryMarkID',
+  'previousAppealID',
+]
+
+/** The department's names for the attributes a conflict can name; the rest are the citizen's name or address. */
+const attrNames: Record<string, string> = {
+  applTheme: 'група питань',
+  docThemeID: 'основне питання',
+  docThemeManyID: 'питання',
+  shortText: 'короткий зміст',
+  personID: 'громадянин',
+  categoryID: 'категорія',
+  socialstatusID: 'соціальний стан',
+  workPlacePos: 'місце роботи',
+  queryMarkID: 'повторність',
+  previousAppealID: 'попереднє звернення',
+  lastName: 'ПІБ',
+  firstName: 'ПІБ',
+  middleName: 'ПІБ',
+  sexType: 'стать',
+  phoneNumber: 'телефон',
+  emailAddress: 'email',
+}
+
+/** The attributes whose values differ, by the department's names, each once. */
+export function changedAttrs(expected: Expected, now: Expected): string[] {
+  const norm = (v: unknown) => (v === undefined || v === '' ? null : v)
+  const changed = Object.keys(expected).filter(
+    (k) => JSON.stringify(norm(expected[k])) !== JSON.stringify(norm(now[k])),
+  )
+  return [...new Set(changed.map((k) => attrNames[k] ?? 'адреса'))]
 }
 
 /**
@@ -59,7 +176,27 @@ export class DocnetWriter {
    * whoever considers the appeal; the maker is the integration account's own post. The person who signs does so in
    * DocNet. Throws a DocnetWriteError when the appeal is not under consideration or a person has no post.
    */
-  async createDraft(draft: DraftResolution, signal?: AbortSignal): Promise<CreatedResolution> {
+  /** Reads the appeal's current values of these attributes, as a write's plan records them. */
+  async snapshot(appealId: number, attrs: string[], signal?: AbortSignal): Promise<Expected> {
+    const rows = await this.#conn
+      .repository('doc_appldoc')
+      .attrs('ID', ...attrs)
+      .where('ID', 'equal', appealId)
+      .select(signal)
+    if (rows[0] === undefined) throw new DocnetWriteError('Звернення в DocNet не знайдено або немає доступу')
+    return Object.fromEntries(attrs.map((a) => [a, rows[0]![a] ?? null]))
+  }
+
+  /** Reads the appeal's resolutions, as a draft resolution's plan records them. */
+  async resolutionsSnapshot(appealId: number, signal?: AbortSignal): Promise<ExpectedResolutions> {
+    return { resolutionIds: sortedIds(await this.#resolutionsOn(appealId, signal)) }
+  }
+
+  async createDraft(
+    draft: DraftResolution,
+    expected: ExpectedResolutions,
+    signal?: AbortSignal,
+  ): Promise<CreatedResolution> {
     if (draft.executors.length === 0) throw new DocnetWriteError('Резолюція має назвати виконавця')
     const term = kyivMidnight(draft.executionTerm)
 
@@ -88,7 +225,13 @@ export class DocnetWriter {
       }),
     )
 
-    const before = new Set((await this.#resolutionsOn(draft.appealId, signal)).map((r) => r.ID))
+    const existing = await this.#resolutionsOn(draft.appealId, signal)
+    if (JSON.stringify(sortedIds(existing)) !== JSON.stringify(expected.resolutionIds)) {
+      throw new DocnetConflictError(
+        'У DocNet резолюції до звернення змінилися після того, як проєкт було запропоновано; перегляньте їх і запропонуйте проєкт ще раз',
+      )
+    }
+    const before = new Set(existing.map((r) => r.ID))
     const added = await this.#conn.run(
       { entity: 'doc_resolution', method: 'addnew', fieldList: ['ID', 'forMyControl'] },
       signal,
@@ -216,7 +359,7 @@ export class DocnetWriter {
    * questions (docThemeManyID). The appeal is locked for the update, as DocNet's card locks it while editing. Throws a
    * DocnetWriteError when a code is unknown, the question is not in the group, or someone is editing the appeal.
    */
-  async setClassification(c: Classification, signal?: AbortSignal): Promise<void> {
+  async setClassification(c: Classification, expected: Expected, signal?: AbortSignal): Promise<void> {
     const [groups, questions, appeals] = await Promise.all([
       this.#conn.repository('doc_themegroup').attrs('ID').where('code', 'equal', c.groupCode).select(signal),
       this.#conn
@@ -248,8 +391,180 @@ export class DocnetWriter {
       .split(',')
       .map(Number)
       .filter((id) => id > 0 && id !== previous && id !== question.ID)
-    const lock = { entity: 'doc_appldoc', lockType: 'Temp', ID: c.appealId }
+    await this.#updateAppeal(
+      {
+        ID: c.appealId,
+        applTheme: group,
+        docThemeID: question.ID,
+        docThemeManyID: [question.ID, ...others].join(','),
+        ...(c.summary === undefined ? {} : { shortText: c.summary }),
+      },
+      'класифікацію',
+      expected,
+      signal,
+    )
+  }
 
+  /**
+   * Links the citizen to the appeal the way DocNet's appeal card does when a citizen is picked: the person's name, sex,
+   * category, social status, place of work, region and classification from their card (cdn_person); the address,
+   * phone and email from their latest other appeal, or else from their address record; and, while the appeal is not
+   * yet registered or reviewed, the repeat mark and previous appeal from DocNet's getPreviousAppealData. A category or
+   * social status given by code replaces the one from the person's card. Throws a DocnetWriteError naming what is
+   * wrong.
+   */
+  async setCitizen(
+    c: CitizenLink,
+    expected: Expected,
+    signal?: AbortSignal,
+  ): Promise<{ repeatMark?: string; previousAppeal?: string }> {
+    const [appeals, people] = await Promise.all([
+      this.#conn
+        .repository('doc_appldoc')
+        .attrs('ID', 'mi_wfState', 'docThemeManyID', 'coverCorrespID', 'mi_modifyDate')
+        .where('ID', 'equal', c.appealId)
+        .select(signal),
+      this.#conn
+        .repository('cdn_person')
+        .attrs(
+          'ID',
+          'lastName',
+          'firstName',
+          'middleName',
+          'sexType',
+          'socialstatusID',
+          'categoryID',
+          'workPlacePos',
+          'regionID',
+          'classID',
+        )
+        .where('ID', 'equal', c.personId)
+        .select(signal),
+    ])
+    const appeal = appeals[0]
+    if (appeal === undefined) throw new DocnetWriteError('Звернення в DocNet не знайдено або немає доступу')
+    const person = people[0]
+    if (person === undefined) throw new DocnetWriteError('Громадянина в DocNet не знайдено')
+
+    const fields: Row = {
+      personID: c.personId,
+      lastName: person.lastName,
+      firstName: person.firstName,
+      middleName: person.middleName,
+      sexType: person.sexType,
+      socialstatusID: person.socialstatusID,
+      categoryID: person.categoryID,
+      workPlacePos: person.workPlacePos,
+      regionID: person.regionID,
+      classID: person.classID,
+      ...(await this.#citizenAddress(c.appealId, c.personId, signal)),
+    }
+    if (c.categoryCode !== undefined) {
+      fields.categoryID = await this.#idByCode('cdn_personcategory', c.categoryCode, 'категорії', signal)
+    }
+    if (c.socialStatusCode !== undefined) {
+      fields.socialstatusID = await this.#idByCode(
+        'cdn_personsocialstatus',
+        c.socialStatusCode,
+        'соціального стану',
+        signal,
+      )
+    }
+
+    // DocNet's card fills these only before the appeal is reviewed, and only when the citizen has earlier appeals.
+    const repeat: { repeatMark?: string; previousAppeal?: string } = {}
+    if (appeal.mi_wfState === 'NEW' || appeal.mi_wfState === 'ONREVIEWING') {
+      const questions = String(appeal.docThemeManyID ?? '')
+      const answer = await this.#conn.run(
+        {
+          entity: 'doc_appldoc',
+          method: 'getPreviousAppealData',
+          execParams: { personID: c.personId, docThemeManyID: questions ? `${questions},-1`.split(',') : undefined },
+        },
+        signal,
+      )
+      const previous = (JSON.parse(String(answer.resultData ?? '[]')) as Row[]).filter((p) => p.ID !== c.appealId)
+      if (previous.length > 0) {
+        const code = repeatCode(appeal.coverCorrespID, previous)
+        fields.queryMarkID = await this.#idByCode('doc_querymark', code, 'позначки повторності', signal)
+        fields.previousAppealID = previous[0]!.ID
+        const marks = await this.#conn
+          .repository('doc_querymark')
+          .attrs('name')
+          .where('code', 'equal', code)
+          .select(signal)
+        const prev = await this.#conn
+          .repository('doc_appldoc')
+          .attrs('regNumber')
+          .where('ID', 'equal', previous[0]!.ID as number)
+          .select(signal)
+        repeat.repeatMark = String(marks[0]?.name ?? code)
+        repeat.previousAppeal = String(prev[0]?.regNumber ?? previous[0]!.ID)
+      }
+    }
+
+    await this.#updateAppeal({ ID: c.appealId, ...fields }, 'громадянина', expected, signal)
+    return repeat
+  }
+
+  /**
+   * The citizen's address and contacts as DocNet's card takes them: from the person's latest other appeal, or else
+   * from their address record (doc_addrdetails) and contacts (cdn_contact).
+   */
+  async #citizenAddress(appealId: number, personId: number, signal?: AbortSignal): Promise<Row> {
+    const latest = await this.#conn
+      .repository('doc_appldoc')
+      .attrs('ID', ...addressAttrs, 'regionID', 'phoneNumber', 'emailAddress')
+      .where('personID', 'equal', personId)
+      .where('ID', 'notEqual', appealId)
+      .orderByDesc('mi_createDate')
+      .limit(1)
+      .select(signal)
+    if (latest[0] !== undefined) {
+      const address = { ...latest[0] }
+      delete address.ID
+      return address
+    }
+
+    const [details, contacts] = await Promise.all([
+      this.#conn
+        .repository('doc_addrdetails')
+        .attrs(...addressAttrs)
+        .where('subjectID', 'equal', personId)
+        .select(signal),
+      this.#conn
+        .repository('cdn_contact')
+        .attrs('contactTypeID.code', 'value')
+        .where('subjectID', 'equal', personId)
+        .where('contactTypeID.code', 'in', ['phone', 'email'])
+        .orderBy('mi_modifyDate')
+        .select(signal),
+    ])
+    const last = (type: string) => contacts.filter((x) => x['contactTypeID.code'] === type).at(-1)?.value
+    return {
+      ...(details[0] ?? {}),
+      ...(last('phone') === undefined ? {} : { phoneNumber: last('phone') }),
+      ...(last('email') === undefined ? {} : { emailAddress: last('email') }),
+    }
+  }
+
+  /** The ID of the entry with this code in one of DocNet's small lists; a DocnetWriteError names the list if none. */
+  async #idByCode(entity: string, code: string, list: string, signal?: AbortSignal): Promise<number> {
+    const rows = await this.#conn.repository(entity).attrs('ID').where('code', 'equal', code).select(signal)
+    const id = rows[0]?.ID
+    if (typeof id !== 'number') throw new DocnetWriteError(`У DocNet немає ${list} з кодом ${code}`)
+    return id
+  }
+
+  /**
+   * Updates the appeal with DocNet's temporary lock held, as DocNet's card does while editing, so that a card open in
+   * DocNet makes the update fail rather than be overwritten. Under the lock it reads the fields the plan expected and
+   * refuses with a DocnetConflictError if any changed, then sends the modification time it just read, so DocNet's own
+   * optimistic check covers the rest. what names the change for the error message.
+   */
+  async #updateAppeal(execParams: Row, what: string, expected: Expected, signal?: AbortSignal): Promise<void> {
+    const appealId = execParams.ID as number
+    const lock = { entity: 'doc_appldoc', lockType: 'Temp', ID: appealId }
     try {
       await this.#conn.run({ ...lock, method: 'lock' }, signal)
     } catch (err) {
@@ -258,24 +573,25 @@ export class DocnetWriter {
       )
     }
     try {
+      const now = await this.snapshot(appealId, [...Object.keys(expected), 'mi_modifyDate'], signal)
+      const changed = changedAttrs(expected, now)
+      if (changed.length > 0) {
+        throw new DocnetConflictError(
+          `У DocNet звернення змінили після того, як зміну було запропоновано (${changed.join(', ')}); нічого не записано`,
+        )
+      }
       await this.#conn.run(
         {
           entity: 'doc_appldoc',
           method: 'update',
           fieldList: ['ID'],
-          execParams: {
-            ID: c.appealId,
-            applTheme: group,
-            docThemeID: question.ID,
-            docThemeManyID: [question.ID, ...others].join(','),
-            ...(c.summary === undefined ? {} : { shortText: c.summary }),
-            mi_modifyDate: appeal.mi_modifyDate,
-          },
+          execParams: { ...execParams, mi_modifyDate: now.mi_modifyDate },
         },
         signal,
       )
     } catch (err) {
-      throw new DocnetWriteError(`DocNet не прийняв класифікацію: ${(err as Error).message}`)
+      if (err instanceof DocnetWriteError) throw err
+      throw new DocnetWriteError(`DocNet не прийняв ${what}: ${(err as Error).message}`)
     } finally {
       await this.#conn.run({ ...lock, method: 'unlock' }, signal).catch(() => {})
     }
@@ -345,4 +661,9 @@ export function kyivMidnight(day: string): string {
   const utcShown = new Date(utcMidnight.toLocaleString('en-US', { timeZone: 'UTC' }))
   const offset = shown.getTime() - utcShown.getTime()
   return new Date(utcMidnight.getTime() - offset).toISOString()
+}
+
+/** The rows' IDs in ascending order, to compare sets of records. */
+function sortedIds(rows: Row[]): number[] {
+  return rows.map((r) => Number(r.ID)).sort((a, b) => a - b)
 }
