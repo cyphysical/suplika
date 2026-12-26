@@ -52,7 +52,8 @@ function appealView(a: Appeal) {
     executor: a.executor,
     executionTerm: a.executionTerm,
     questionGroup: a.questionGroupName,
-    question: a.questionName,
+    mainQuestion: a.questionName,
+    questions: a.questionNames?.split('\n') ?? [],
     summary: a.summary,
     modifiedInDocNet: a.modifiedAt.toISOString(),
     hasScan: a.scanStored,
@@ -436,7 +437,7 @@ export function assistantTools(
               appealId: id,
               changedInDocNet: true,
               questionGroup: after?.questionGroupName,
-              question: after?.questionName,
+              mainQuestion: after?.questionName,
               summary: after?.summary,
             }
           } catch (err) {

@@ -141,7 +141,7 @@ export function ClassificationApproval({
 
   const rows: [string, string | null | undefined, string][] = [
     ['Група питань', appeal?.questionGroupName, `${input.groupCode} ${group?.name ?? ''}`.trim()],
-    ['Питання', appeal?.questionName, `${input.questionCode} ${question?.name ?? ''}`.trim()],
+    ['Основне питання', appeal?.questionName, `${input.questionCode} ${question?.name ?? ''}`.trim()],
     ...(input.summary?.trim()
       ? [['Короткий зміст', appeal?.summary, input.summary.trim()] as [string, string | null | undefined, string]]
       : []),

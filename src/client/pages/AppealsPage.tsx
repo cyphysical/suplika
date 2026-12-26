@@ -34,6 +34,7 @@ function appealSearch(query: string): EntityFilter<Appeal> {
         { executor: { $contains: w } },
         { state: { $contains: w } },
         { appealType: { $contains: w } },
+        { questionName: { $contains: w } },
       ],
     })),
   }

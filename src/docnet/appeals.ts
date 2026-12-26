@@ -32,6 +32,8 @@ export interface Appeal {
   questionGroupId?: number
   /** The DocNet ID of the appeal's main question (docThemeID), or undefined when it has none. */
   questionId?: number
+  /** The DocNet IDs of all the appeal's questions (docThemeManyID), the main one among them. */
+  questionIds?: number[]
   /** «Короткий зміст» (shortText); in the department's practice it starts with the chosen subtopic. */
   summary?: string
 }
@@ -182,6 +184,7 @@ export const appealAttrs = [
   'respExecutorEOSID.employeeID',
   'applTheme',
   'docThemeID',
+  'docThemeManyID',
   // A short text field, unlike the appeal's others: «Короткий зміст», a line or two.
   'shortText',
 ] as const
@@ -697,6 +700,11 @@ function appealFromRow(row: Row): Appeal {
     citizenId: idAttr(row, 'personID'),
     questionGroupId: idAttr(row, 'applTheme'),
     questionId: idAttr(row, 'docThemeID'),
+    // DocNet gives a list attribute as IDs separated by commas.
+    questionIds: (stringAttr(row, 'docThemeManyID') ?? '')
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isSafeInteger(n) && n > 0),
     summary: text(stringAttr(row, 'shortText')),
   }
 }

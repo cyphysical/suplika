@@ -66,8 +66,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **DocNet's classifier of appeals' questions is copied into Suplika whole** (2026-12-26): groups (`doc_themegroup`) and
   the questions DocNet offers for appeals (`doc_theme`), each question's subtopics kept as DocNet's text, one per line.
   It is small (30 groups, 49 questions), so one refresh reads it all and makes Suplika's copy equal DocNet's.
-- **Appeals bring their classification:** the group (`applTheme`), the main question (`docThemeID`) and «Короткий
-  зміст» (`shortText`). Suplika keeps DocNet's IDs and shows names from its copy of the classifier.
+- **Appeals bring their classification:** the group (`applTheme`), «Основне питання» (`docThemeID`), all its
+  questions (`docThemeManyID`) and «Короткий зміст» (`shortText`). Suplika keeps DocNet's IDs and shows names from its
+  copy of the classifier, on the appeal page and as columns of the appeals list.
 - **An entry DocNet deleted is removed from Suplika's copy on the next refresh,** while nothing in Suplika refers to
   it. DocNet deletes softly (`mi_deleteDate`) and hides deleted entries: 40 groups of an earlier edition were deleted in
   2018 and replaced under the same codes. Retired questions were instead kept with «-» before the code. A refresh that

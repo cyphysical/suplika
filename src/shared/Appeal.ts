@@ -156,6 +156,10 @@ export class Appeal {
   })
   docnetQuestionId: number | null = null
 
+  /** The DocNet IDs of all the appeal's questions, separated by commas; it stays on the server. */
+  @Fields.string({ dbName: 'docnet_question_ids', allowNull: true, includeInApi: false })
+  docnetQuestionIds: string | null = null
+
   /** The group of questions' code and name, from Suplika's copy of the classifier; null if it is not there. */
   @Fields.string({
     dbName: 'question_group_name',
@@ -165,7 +169,10 @@ export class Appeal {
   })
   questionGroupName: string | null = null
 
-  /** The main question's code and name, from Suplika's copy of the classifier; null if it is not there. */
+  /**
+   * The main question («Основне питання»): its code and name, from Suplika's copy of the classifier; null if it is not
+   * there.
+   */
   @Fields.string({
     dbName: 'question_name',
     allowNull: true,
@@ -173,6 +180,16 @@ export class Appeal {
       "(select q.code || ' ' || q.name from questions q where q.docnet_id = appeals.docnet_question_id)",
   })
   questionName: string | null = null
+
+  /** All the appeal's questions («Питання»), the main one among them, by code and name, one per line. */
+  @Fields.string({
+    dbName: 'question_names',
+    allowNull: true,
+    sqlExpression: () =>
+      "(select string_agg(q.code || ' ' || q.name, E'\\n' order by q.code) from questions q " +
+      "where q.docnet_id = any(string_to_array(appeals.docnet_question_ids, ',')::bigint[]))",
+  })
+  questionNames: string | null = null
 
   /** «Короткий зміст»: in the department's practice it starts with the chosen subtopic, such as «МЗ_0301_3_01_…». */
   @Fields.string({ allowNull: true })

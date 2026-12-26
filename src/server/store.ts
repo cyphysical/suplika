@@ -45,6 +45,8 @@ export interface AppealRecord {
   /** The DocNet IDs of the appeal's group of questions and main question. */
   docnetQuestionGroupId: number | null
   docnetQuestionId: number | null
+  /** The DocNet IDs of all the appeal's questions, separated by commas; null when it has none. */
+  docnetQuestionIds: string | null
   /** «Короткий зміст». */
   summary: string | null
   /** Every resolution on the appeal, in DocNet's order; undefined to keep the stored ones. */
@@ -215,6 +217,7 @@ export class Store {
             executionTerm: a.executionTerm,
             docnetQuestionGroupId: a.docnetQuestionGroupId,
             docnetQuestionId: a.docnetQuestionId,
+            docnetQuestionIds: a.docnetQuestionIds,
             summary: a.summary,
           },
         })),
@@ -254,6 +257,7 @@ export class Store {
       docnetExecutorId: a.docnetExecutorId,
       docnetQuestionGroupId: a.docnetQuestionGroupId,
       docnetQuestionId: a.docnetQuestionId,
+      docnetQuestionIds: a.docnetQuestionIds,
       summary: a.summary,
       file:
         a.fileMd5 === null

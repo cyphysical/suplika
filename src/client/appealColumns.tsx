@@ -78,6 +78,20 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     meta: { className: 'max-w-56 truncate', title: 'Виконавець' },
   },
   {
+    id: 'questionGroup',
+    header: 'Група питань',
+    cell: ({ row }) => (
+      <span title={row.original.questionGroupName ?? undefined}>{row.original.questionGroupName ?? ''}</span>
+    ),
+    meta: { className: 'max-w-48 truncate', title: 'Група питань' },
+  },
+  {
+    id: 'question',
+    header: 'Основне питання',
+    cell: ({ row }) => <span title={row.original.questionName ?? undefined}>{row.original.questionName ?? ''}</span>,
+    meta: { className: 'max-w-64 truncate', title: 'Основне питання' },
+  },
+  {
     id: 'executionTerm',
     header: 'Термін виконання',
     cell: ({ row }) => (row.original.executionTerm ? formatDay(row.original.executionTerm) : ''),
