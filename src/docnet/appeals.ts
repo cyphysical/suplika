@@ -172,6 +172,24 @@ function providerFrom(row: Row): Provider {
   }
 }
 
+/** A request to a provider about an appeal: an outgoing document of kind «Запит до операторів ЗВГ». */
+export interface OutgoingRequest {
+  id: number
+  appealId: number
+  state: string
+  /** The number DocNet gives a draft, «Вих - 002526 / 2026». */
+  draftNumber?: string
+  regNumber?: string
+  regDate?: Date
+  createdAt: Date
+  /** The addressees, as DocNet writes them. */
+  addressee?: string
+  /** The short note, «запит П-7». */
+  note?: string
+  deliveryWay?: string
+  hasLetter: boolean
+}
+
 export interface Resolution {
   id: number
   /** The appeal's DocNet ID. */
@@ -317,6 +335,52 @@ export class DocnetClient {
   }
 
   /** Returns every resolution on the appeals with these IDs, each with the executors of its items. */
+  /** The requests to providers about these appeals, oldest first. */
+  async requestsOf(appealIds: number[], signal?: AbortSignal): Promise<OutgoingRequest[]> {
+    const rows: Row[] = []
+    for (let i = 0; i < appealIds.length; i += inBatch) {
+      rows.push(
+        ...(await this.#conn
+          .repository('doc_outdoc')
+          .attrs(
+            'ID',
+            'toDocumentID',
+            'mi_wfState',
+            'draftNumber',
+            'regNumber',
+            'regDate',
+            'mi_createDate',
+            'addressees',
+            'textCaption',
+            'docDeliveryWayID.name',
+            'document',
+          )
+          .where('toDocumentID', 'in', appealIds.slice(i, i + inBatch))
+          .where('docKindID.code', 'equal', providerRequestKind)
+          .orderBy('ID')
+          .select(signal)),
+      )
+    }
+    return rows.map((r) => ({
+      id: idAttr(r, 'ID')!,
+      appealId: idAttr(r, 'toDocumentID')!,
+      state: stringAttr(r, 'mi_wfState') ?? '',
+      draftNumber: stringAttr(r, 'draftNumber'),
+      regNumber: stringAttr(r, 'regNumber'),
+      regDate: timeAttr(r, 'regDate'),
+      createdAt: timeAttr(r, 'mi_createDate') ?? new Date(0),
+      addressee: stringAttr(r, 'addressees'),
+      note: stringAttr(r, 'textCaption'),
+      deliveryWay: stringAttr(r, 'docDeliveryWayID.name'),
+      hasLetter: parseFileMeta(r.document) !== undefined,
+    }))
+  }
+
+  /** The letter of a request to a provider, as DocNet stores it (PDF). */
+  requestLetter(requestId: number, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    return getDocument(this.#conn, { entity: 'doc_outdoc', attribute: 'document', id: requestId }, signal)
+  }
+
   async resolutionsOf(appealIds: number[], signal?: AbortSignal): Promise<Resolution[]> {
     const select = async (entity: string, attrs: readonly string[], attr: string, ids: number[]) => {
       const rows: Row[] = []

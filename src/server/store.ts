@@ -4,6 +4,7 @@ import { Remult, type ClassType, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { Request } from '../shared/Request.js'
 import { Resolution, ResolutionExecutor } from '../shared/Resolution.js'
 import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
@@ -24,6 +25,7 @@ export const entities = [
   Executor,
   Resolution,
   ResolutionExecutor,
+  Request,
   StoredFile,
   AssistantChat,
   OcrText,
@@ -60,6 +62,22 @@ export interface AppealRecord {
   repeatMark: string | null
   /** Every resolution on the appeal, in DocNet's order; undefined to keep the stored ones. */
   resolutions?: ResolutionRecord[]
+  /** Every request to a provider about the appeal, oldest first; undefined to keep the stored ones. */
+  requests?: RequestRecord[]
+}
+
+/** A request to a provider as imports save it. */
+export interface RequestRecord {
+  docnetId: number
+  state: string
+  draftNumber: string | null
+  regNumber: string | null
+  regDate: Date | null
+  createdAt: Date
+  addressee: string | null
+  note: string | null
+  deliveryWay: string | null
+  hasLetter: boolean
 }
 
 /** A resolution as imports save it, with DocNet's IDs to rebuild the tree. */
@@ -235,7 +253,13 @@ export class Store {
         })),
       )
       await replaceResolutions(remult, appeals)
+      await replaceRequests(remult, appeals)
     })
+  }
+
+  /** The DocNet ID of the stored request with this Suplika ID. */
+  async requestDocnetId(id: string): Promise<number | undefined> {
+    return (await new Remult(this.#db).repo(Request).findId(id))?.docnetId
   }
 
   /** The DocNet ID of the stored provider with this Suplika ID. */
@@ -347,6 +371,7 @@ export class Store {
       deleted = await appeals.deleteMany({ where: { id: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(ResolutionExecutor).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(Resolution).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
+      await remult.repo(Request).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
 
       const md5s = [...new Set(doomed.flatMap((a) => (a.fileMd5 === null ? [] : [a.fileMd5])))]
       const stillUsed = new Set((await appeals.find({ where: { fileMd5: { $in: md5s } } })).map((a) => a.fileMd5))
@@ -725,4 +750,34 @@ async function replaceResolutions(remult: Remult, appeals: AppealRecord[]): Prom
 
   if (resolutions.length > 0) await remult.repo(Resolution).insert(resolutions)
   if (executors.length > 0) await remult.repo(ResolutionExecutor).insert(executors)
+}
+
+/**
+ * Replaces the stored requests of the appeals that carry them with what DocNet has now, keeping the Suplika IDs of
+ * those still there.
+ */
+async function replaceRequests(remult: Remult, appeals: AppealRecord[]): Promise<void> {
+  const withRequests = appeals.filter((a) => a.requests !== undefined)
+  if (withRequests.length === 0) return
+  const ids = new Map(
+    (await remult.repo(Appeal).find({ where: { docnetId: { $in: withRequests.map((a) => a.docnetId) } } })).map((a) => [
+      a.docnetId,
+      a.id,
+    ]),
+  )
+  const requests = remult.repo(Request)
+  const appealIds = [...ids.values()]
+  const kept = new Map(
+    (await requests.find({ where: { appealId: { $in: appealIds } } })).map((r) => [r.docnetId, r.id]),
+  )
+  await requests.deleteMany({ where: { appealId: { $in: appealIds } } })
+  const rows = withRequests.flatMap((a) =>
+    a.requests!.map((r, position) => ({
+      ...r,
+      id: kept.get(r.docnetId) ?? uuidv7(),
+      appealId: ids.get(a.docnetId)!,
+      position,
+    })),
+  )
+  if (rows.length > 0) await requests.insert(rows)
 }

@@ -27,7 +27,7 @@ import { CitizenImporter } from './citizenImporter.js'
 import { ExecutorImporter } from './executorImporter.js'
 import { QuestionImporter } from './questionImporter.js'
 import { Importer } from './importer.js'
-import { scanRoutes } from './scanRoute.js'
+import { requestLetterRoutes, scanRoutes } from './scanRoute.js'
 import { assistantRoutes } from './assistant.js'
 import { assistantTools } from './assistantTools.js'
 import { appealTextRoutes, AppealTexts } from './appealTexts.js'
@@ -117,6 +117,7 @@ async function main(): Promise<void> {
     ],
     routes: [
       scanRoutes(store, scans),
+      requestLetterRoutes(store, client),
       appealTextRoutes(texts),
       letterRoutes(fonts),
       assistantRoutes(s.assistant, store, assistantTools(db, texts, actions, new DocnetLookups(client, store)), log),

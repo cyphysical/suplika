@@ -4,6 +4,7 @@ import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
 import { Provider } from '../shared/Provider.js'
+import { Request } from '../shared/Request.js'
 import { ProvidersController } from '../shared/ProvidersController.js'
 import { Question, QuestionGroup } from '../shared/Question.js'
 import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/docnetWriter.js'
@@ -189,7 +190,22 @@ export function assistantTools(
         if (!id && !regNumber) return { error: 'Потрібен id або regNumber' }
         const found = await appeals.find({ where: id ? { id } : { regNumber }, limit: 5 })
         if (found.length === 0) return { error: 'Звернення не знайдено' }
-        return { appeals: found.map(appealView) }
+        const requests = await new Remult(db)
+          .repo(Request)
+          .find({ where: { appealId: { $in: found.map((a) => a.id) } } })
+        return {
+          appeals: found.map((a) => ({
+            ...appealView(a),
+            requestsToProviders: requests
+              .filter((r) => r.appealId === a.id)
+              .map((r) => ({
+                number: r.regNumber ?? r.draftNumber,
+                state: r.state,
+                addressee: r.addressee,
+                createdAt: day(r.createdAt),
+              })),
+          })),
+        }
       },
     }),
 
@@ -308,7 +324,7 @@ export function assistantTools(
 
     open_provider_request: tool({
       description:
-        'Відкрити на сторінці проєкт запиту до постачальника щодо звернення: стандартний текст відділу, заповнений даними звернення, з цим постачальником як адресатом. Користувач читає й править його там, бачить PDF і може його завантажити. Нічого не записує.',
+        'Відкрити у вікні над зверненням проєкт запиту до постачальника щодо звернення: стандартний текст відділу, заповнений даними звернення, з цим постачальником як адресатом. Користувач читає й править його там, бачить PDF і може його завантажити. Нічого не записує.',
       inputSchema: jsonSchema<{ id: string; providerId: string }>({
         type: 'object',
         properties: {
@@ -321,7 +337,7 @@ export function assistantTools(
       execute: async ({ id, providerId }) => {
         const provider = await new Remult(db).repo(Provider).findId(providerId)
         if (!provider) return { error: 'Постачальника не знайдено: знайдіть його через find_providers' }
-        return { opened: true, path: `/appeals/${id}/request?provider=${providerId}`, addressee: provider.name }
+        return { opened: true, path: `/appeals/${id}?request=new&provider=${providerId}`, addressee: provider.name }
       },
     }),
 
@@ -586,6 +602,38 @@ export function assistantTools(
           try {
             const done = await actions.register(toolCallId, id)
             return { appealId: id, registeredInDocNet: true, regNumber: done.regNumber, state: done.state }
+          } catch (err) {
+            if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
+            throw err
+          }
+        },
+      }),
+
+      create_provider_request_in_docnet: tool({
+        description:
+          'Створити в DocNet запит до постачальника щодо звернення: непідписаний вихідний документ «Запит до операторів ЗВГ» зі стандартним текстом відділу, заповненим даними звернення, у PDF, адресований постачальнику; виконавець потім надсилає його на підпис у DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди постачальника (find_providers) і узгодь його з користувачем; спитай, хто підписує (ім’я ПРІЗВИЩЕ), якщо користувач не сказав. Якщо лист треба змінити, відкрий його у вікні (open_provider_request) замість цього.',
+        inputSchema: jsonSchema<{ id: string; providerId: string; signerName: string }>({
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'ID звернення в Супліці' },
+            providerId: { type: 'string', description: 'ID постачальника з find_providers' },
+            signerName: { type: 'string', description: 'Хто підписує, як у листі: «Ім’я ПРІЗВИЩЕ»' },
+          },
+          required: ['id', 'providerId', 'signerName'],
+          additionalProperties: false,
+        }),
+        needsApproval: plan('request', () => ({ kind: 'request' })),
+        execute: async ({ id, providerId, signerName }, { toolCallId }) => {
+          try {
+            const letter = await ProvidersController.draft(id, providerId)
+            const made = await actions.createRequest(toolCallId, id, providerId, { ...letter, signerName })
+            return {
+              appealId: id,
+              createdInDocNet: true,
+              draftNumber: made.draftNumber,
+              sentBy: made.sentBy === 'govUA' ? 'СЕВ ОВВ' : 'пошта',
+              next: 'Виконавець надсилає запит на підпис у DocNet',
+            }
           } catch (err) {
             if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
             throw err

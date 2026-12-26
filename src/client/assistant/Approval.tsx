@@ -4,6 +4,7 @@
  */
 import { CheckIcon, SendIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { remult } from 'remult'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { formatDay } from '@/format'
 import { Appeal } from '../../shared/Appeal'
 import { Citizen } from '../../shared/Citizen'
 import { Executor } from '../../shared/Executor'
+import { Provider } from '../../shared/Provider'
 import { Question, QuestionGroup } from '../../shared/Question'
 
 /** Roles as the department names them. */
@@ -303,6 +305,61 @@ export function RegistrationApproval({
       </dl>
       <p className="text-xs text-muted-foreground">
         DocNet дасть зверненню наступний номер у журналі й передасть на розгляд.
+      </p>
+      <Decision decided={decided} onDecide={onDecide} />
+    </div>
+  )
+}
+
+/**
+ * The request to a provider the assistant proposes to create in DocNet: the provider, the signer, and the standard
+ * letter, with a link to the page where it can be read and changed before creating it there instead.
+ */
+export function RequestApproval({
+  input,
+  decided,
+  onDecide,
+}: {
+  input: { id: string; providerId: string; signerName: string }
+  decided: boolean | undefined
+  onDecide: (approved: boolean) => void
+}) {
+  const [provider, setProvider] = useState<Provider | null>()
+
+  useEffect(() => {
+    let current = true
+    remult
+      .repo(Provider)
+      .findId(input.providerId)
+      .then((p) => current && setProvider(p ?? null))
+      .catch(() => current && setProvider(null))
+    return () => {
+      current = false
+    }
+  }, [input.providerId])
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">Створити запит до постачальника в DocNet?</p>
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1">
+        <dt className="text-muted-foreground">Постачальник</dt>
+        <dd className={provider === null ? 'text-destructive' : undefined}>
+          {provider === null
+            ? 'не знайдено'
+            : provider && `${provider.name}${provider.edrpou ? `, ЄДРПОУ ${provider.edrpou}` : ''}`}
+        </dd>
+        <dt className="text-muted-foreground">Підписант</dt>
+        <dd>{input.signerName}</dd>
+        <dt className="text-muted-foreground">Лист</dt>
+        <dd>
+          Стандартний текст відділу, заповнений даними звернення.{' '}
+          <Link className="underline" to={`/appeals/${input.id}?request=new&provider=${input.providerId}`}>
+            Переглянути чи змінити
+          </Link>
+        </dd>
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        У DocNet з’явиться непідписаний вихідний документ; надішліть його на підпис у DocNet.
       </p>
       <Decision decided={decided} onDecide={onDecide} />
     </div>

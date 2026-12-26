@@ -3,10 +3,18 @@ import type {
   Appeal as DocnetAppeal,
   AppealQuery,
   Executor as DocnetExecutor,
+  OutgoingRequest as DocnetRequest,
   Resolution as DocnetResolution,
 } from '../docnet/index.js'
 import type { ImportApi } from '../shared/ImportController.js'
-import type { AppealRecord, CitizenRecord, ExecutorRecord, ResolutionRecord, StoredAppeal } from './store.js'
+import type {
+  AppealRecord,
+  CitizenRecord,
+  ExecutorRecord,
+  RequestRecord,
+  ResolutionRecord,
+  StoredAppeal,
+} from './store.js'
 
 /** What listing reads from DocNet. The DocNet client satisfies it; tests use a fake. */
 export interface Source {
@@ -15,6 +23,7 @@ export interface Source {
   executorsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetExecutor[]>
   appealsByIds(ids: number[], signal?: AbortSignal): Promise<DocnetAppeal[]>
   resolutionsOf(appealIds: number[], signal?: AbortSignal): Promise<DocnetResolution[]>
+  requestsOf(appealIds: number[], signal?: AbortSignal): Promise<DocnetRequest[]>
 }
 
 /** What the import reads from and writes to the store. The Store satisfies it; tests use a fake. */
@@ -154,6 +163,22 @@ export function executorRecord(e: DocnetExecutor): ExecutorRecord {
   }
 }
 
+/** A request to a provider as the store keeps it. */
+export function requestRecord(r: DocnetRequest): RequestRecord {
+  return {
+    docnetId: r.id,
+    state: r.state,
+    draftNumber: r.draftNumber ?? null,
+    regNumber: r.regNumber ?? null,
+    regDate: r.regDate ?? null,
+    createdAt: r.createdAt,
+    addressee: r.addressee ?? null,
+    note: r.note ?? null,
+    deliveryWay: r.deliveryWay ?? null,
+    hasLetter: r.hasLetter,
+  }
+}
+
 /** The citizen as the store keeps it. */
 export function citizenRecord(c: DocnetCitizen): CitizenRecord {
   return {
@@ -283,8 +308,15 @@ export class Importer implements ImportApi {
       await this.#store.saveExecutors(executors.map(executorRecord))
     }
 
+    // Requests to providers, read afresh too, as they change without changing their appeal.
+    const requests = await this.#src.requestsOf(records.map((a) => a.docnetId))
+
     await this.#store.saveAppeals(
-      records.map((a) => ({ ...a, resolutions: (byAppeal.get(a.docnetId) ?? []).map(resolutionRecord) })),
+      records.map((a) => ({
+        ...a,
+        resolutions: (byAppeal.get(a.docnetId) ?? []).map(resolutionRecord),
+        requests: requests.filter((r) => r.appealId === a.docnetId).map(requestRecord),
+      })),
     )
   }
 }

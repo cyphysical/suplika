@@ -4,20 +4,20 @@ import {
   FileImageIcon,
   FileTextIcon,
   Loader2Icon,
-  MailPlusIcon,
   RotateCcwIcon,
   SaveIcon,
   ScanTextIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshButton } from '@/components/RefreshButton'
+import { RequestsTable } from '@/requests'
 import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 import { ImportController } from '../../shared/ImportController'
 import { RegisterButton } from './RegisterButton'
@@ -39,7 +39,6 @@ const repo = remult.repo(Appeal)
 /** One appeal: its metadata and its scan. */
 export function AppealPage() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
   // Incremented to load the appeal again after refreshing it from DocNet, here or through the assistant.
@@ -120,91 +119,88 @@ export function AppealPage() {
         id="suplika.appeal.split"
         side={
           <div className="space-y-6">
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>
-                  {appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}
-                </CardTitle>
-                <CardAction className="flex gap-2">
-                  {appeal.state === 'NEW' && (
-                    <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
-                  )}
-                  <IconButton
-                    variant="outline"
-                    label="Підготувати запит до постачальника"
-                    icon={<MailPlusIcon />}
-                    onClick={() => void navigate(`/appeals/${appeal.id}/request`)}
-                  />
-                  <RefreshButton
-                    running={refreshing}
-                    appealIds={[appeal.id]}
-                    label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}
-                    onRefreshed={() => setReloads((n) => n + 1)}
-                  />
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <dl className="grid gap-3 text-sm">
-                  <Field label="Громадянин">
-                    {appeal.citizenId ? (
-                      <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
-                    ) : (
-                      <span className="text-muted-foreground">Невідомий</span>
-                    )}
-                    {appeal.citizenAssignedAt && (
-                      <p className="text-xs text-muted-foreground">
-                        Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не надіслано в DocNet
-                      </p>
-                    )}
-                  </Field>
-                  {(appeal.citizenCategory || appeal.citizenSocialStatus) && (
-                    <Field label="Категорія, соціальний стан">
-                      {[appeal.citizenCategory, appeal.citizenSocialStatus].filter(Boolean).join('; ')}
+            <div className="space-y-3">
+              {/* The appeal's actions, level with the document's view toggle across the handle. */}
+              <div className="flex justify-end gap-2">
+                {appeal.state === 'NEW' && (
+                  <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
+                )}
+                <RefreshButton
+                  running={refreshing}
+                  appealIds={[appeal.id]}
+                  label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}
+                  onRefreshed={() => setReloads((n) => n + 1)}
+                />
+              </div>
+              <Card className="h-fit">
+                <CardHeader>
+                  <CardTitle>
+                    {appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <dl className="grid gap-3 text-sm">
+                    <Field label="Громадянин">
+                      {appeal.citizenId ? (
+                        <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
+                      ) : (
+                        <span className="text-muted-foreground">Невідомий</span>
+                      )}
+                      {appeal.citizenAssignedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не надіслано в DocNet
+                        </p>
+                      )}
                     </Field>
-                  )}
-                  {appeal.repeatMark && <Field label="Повторність">{appeal.repeatMark}</Field>}
-                  <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
-                  <Field label="Дата реєстрації">
-                    {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}
-                  </Field>
-                  <Field label="Стан">
-                    <Badge variant="secondary">{stateName(appeal.state)}</Badge>
-                  </Field>
-                  <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
-                  <Field label="Група питань">{appeal.questionGroupName ?? 'Не вказано'}</Field>
-                  <Field label="Основне питання">{appeal.questionName ?? 'Не вказано'}</Field>
-                  {appeal.questionNames && appeal.questionNames !== appeal.questionName && (
-                    <Field label="Питання">
-                      <span className="whitespace-pre-line">{appeal.questionNames}</span>
-                    </Field>
-                  )}
-                  <Field label="Короткий зміст">
-                    <span className="whitespace-pre-line">{appeal.summary ?? 'Не вказано'}</span>
-                  </Field>
-                  <Field label="Виконавець">
-                    {appeal.executorId ? (
-                      <ExecutorAvatar
-                        id={appeal.executorId}
-                        name={appeal.executorName ?? appeal.executor ?? ''}
-                        withName
-                      />
-                    ) : (
-                      (appeal.executor ?? 'Не призначено')
+                    {(appeal.citizenCategory || appeal.citizenSocialStatus) && (
+                      <Field label="Категорія, соціальний стан">
+                        {[appeal.citizenCategory, appeal.citizenSocialStatus].filter(Boolean).join('; ')}
+                      </Field>
                     )}
-                  </Field>
-                  <Field label="Термін виконання">
-                    {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
-                  </Field>
-                  <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
-                  <Field label="Оновлено з DocNet">{formatDateTime(appeal.importedAt)}</Field>
-                  <Field label="Основний документ">
-                    {appeal.fileMd5 === null
-                      ? 'Немає'
-                      : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
-                  </Field>
-                </dl>
-              </CardContent>
-            </Card>
+                    {appeal.repeatMark && <Field label="Повторність">{appeal.repeatMark}</Field>}
+                    <Field label="Реєстраційний номер">{appeal.regNumber ?? 'Не зареєстровано'}</Field>
+                    <Field label="Дата реєстрації">
+                      {appeal.regDate ? formatDate(appeal.regDate) : 'Не зареєстровано'}
+                    </Field>
+                    <Field label="Стан">
+                      <Badge variant="secondary">{stateName(appeal.state)}</Badge>
+                    </Field>
+                    <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
+                    <Field label="Група питань">{appeal.questionGroupName ?? 'Не вказано'}</Field>
+                    <Field label="Основне питання">{appeal.questionName ?? 'Не вказано'}</Field>
+                    {appeal.questionNames && appeal.questionNames !== appeal.questionName && (
+                      <Field label="Питання">
+                        <span className="whitespace-pre-line">{appeal.questionNames}</span>
+                      </Field>
+                    )}
+                    <Field label="Короткий зміст">
+                      <span className="whitespace-pre-line">{appeal.summary ?? 'Не вказано'}</span>
+                    </Field>
+                    <Field label="Виконавець">
+                      {appeal.executorId ? (
+                        <ExecutorAvatar
+                          id={appeal.executorId}
+                          name={appeal.executorName ?? appeal.executor ?? ''}
+                          withName
+                        />
+                      ) : (
+                        (appeal.executor ?? 'Не призначено')
+                      )}
+                    </Field>
+                    <Field label="Термін виконання">
+                      {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}
+                    </Field>
+                    <Field label="Змінено в DocNet">{formatDateTime(appeal.modifiedAt)}</Field>
+                    <Field label="Оновлено з DocNet">{formatDateTime(appeal.importedAt)}</Field>
+                    <Field label="Основний документ">
+                      {appeal.fileMd5 === null
+                        ? 'Немає'
+                        : `${appeal.fileContentType ?? ''}, ${formatSize(appeal.fileSize ?? 0)}`}
+                    </Field>
+                  </dl>
+                </CardContent>
+              </Card>
+            </div>
             <section className="space-y-3">
               <h2 className="font-semibold">Резолюції</h2>
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
@@ -251,6 +247,12 @@ export function AppealPage() {
             </div>
           </div>
         }
+      />
+      <RequestsTable
+        appealId={appeal.id}
+        regNumber={appeal.regNumber}
+        reloads={reloads}
+        onCreated={() => setReloads((n) => n + 1)}
       />
     </div>
   )

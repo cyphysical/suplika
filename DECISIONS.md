@@ -108,12 +108,15 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   status as such, «Категорія» holds those (such as «Багатодітна сім'я»). Every appeal since 2024 has both.
 - **Citizens the assistant finds in DocNet are stored in Suplika** like imported ones, so it refers to them by
   Suplika's ID; DocNet's IDs stay on the server.
-- **Providers are a copy of DocNet's organizations the department has sent requests to** (2026-12-26): 197
-  organizations received the 12,442 addressees of all «Запит до операторів ЗВГ» (kind `02out_zvg`), the top four
-  10,655, so Suplika holds them with their request counts (one read of about 3 seconds), refreshed when the request
-  page opens, and lists the most written-to first. Any other comes from DocNet's directory (`cdn_organization`, 12,144
-  entries) by name or ЄДРПОУ and is stored when found. DocNet holds no contacts for them: a request goes out through
-  СЕВ ОВВ to the organization chosen as addressee (93% of requests), otherwise by post.
+- **An appeal's requests to providers are read with it, like its resolutions** (2026-12-26): the outgoing documents of
+  kind «Запит до операторів ЗВГ» linked to the appeal, replaced on every read of the appeal, since they change without
+  changing it; their letters are fetched from DocNet when opened, not stored.
+- **Providers are a copy of DocNet's organizations the department has sent requests to** (2026-12-26): 197 organizations
+  received the 12,442 addressees of all «Запит до операторів ЗВГ» (kind `02out_zvg`), the top four 10,655, so Suplika
+  holds them with their request counts (one read of about 3 seconds), refreshed when the request dialog opens, and lists
+  the most written-to first. Any other comes from DocNet's directory (`cdn_organization`, 12,144 entries) by name or
+  ЄДРПОУ and is stored when found. DocNet holds no contacts for them: a request goes out through СЕВ ОВВ to the
+  organization chosen as addressee (93% of requests), otherwise by post.
 - **An entry DocNet deleted is removed from Suplika's copy on the next refresh,** while nothing in Suplika refers to
   it. DocNet deletes softly (`mi_deleteDate`) and hides deleted entries: 40 groups of an earlier edition were deleted in
   2018 and replaced under the same codes. Retired questions were instead kept with «-» before the code. A refresh that
@@ -152,23 +155,29 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **One DocNet button on a table of appeals:** with nothing selected it fetches new appeals; with rows selected it
   refreshes them from DocNet. It turns while the page refreshes what it shows.
 - **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the
-  right, with a handle between them to share the width, remembered across visits.
+  right, with a handle between them to share the width, remembered across visits. The appeal's actions (refresh from
+  DocNet, register) sit above the card, level with the document's view toggle, not in the card.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
-- **A request to a provider is drafted on its own page per appeal** (2026-12-26): the department's standard letter
-  filled from the appeal (citizen, incoming number and date, reply within 14 days of drafting, the scan's sheets as the
-  attachment, the executor), editable part by part beside its PDF, with the provider picked from the most
-  written-to or found in DocNet. The letter lives in the page until it is downloaded or created in DocNet; nothing is
-  stored. Its text is the template of the department's requests (two sent requests read, 2026-12-26): the same in
-  every request but for those fields, so the model picks the provider and opens the letter rather than writing it.
-- **«Створити в DocNet» on the request page creates the request as executors do now** (2026-12-26): an unsigned
+- **An appeal's requests are a table under the document and the card** (2026-12-26), across the page, since there may
+  be several: number (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит»
+  opens the request dialog.
+- **A request to a provider is drafted in a dialog over its appeal** (2026-12-26; first a page of its own), nearly the
+  size of the screen and open while the address says `?request=new`, so the assistant and its card can open it: the
+  department's standard letter filled from the appeal (citizen, incoming number and date, reply within 14 days of
+  drafting, the scan's sheets as the attachment, the executor), editable part by part beside its PDF, with the provider
+  picked from the most written-to or found in DocNet. The letter lives in the dialog until it is downloaded or created
+  in DocNet; closing the dialog drops it, and nothing is stored. Its text is the template of the department's requests
+  (two sent requests read, 2026-12-26): the same in every request but for those fields, so the model picks the provider
+  and opens the letter rather than writing it.
+- **«Створити в DocNet» in the request dialog creates the request as executors do now** (2026-12-26): an unsigned
   outgoing document (state NEW) of kind `02out_zvg`, the year's journal as the latest request's, linked to the appeal
   (`toDocumentID`), made by the appeal's executor's post and department, the note «запит <номер>», the letter as its
-  file (uploaded with `setDocument`, rendered on the server from the page's letter), and the provider as addressee,
+  file (uploaded with `setDocument`, rendered on the server from the dialog's letter), and the provider as addressee,
   sent the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor
-  sends it for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends
-  it. A planned write: it refuses if the appeal's state or its outgoing documents changed since the dialog opened.
+  sends it for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends it.
+  A planned write: it refuses if the appeal's state or its outgoing documents changed since the dialog opened.
 - **Letters are rendered as PDF on Suplika's server,** with pdfkit, in the department's form and Tinos (Times New
   Roman's metrics), because DocNet holds every request's letter as PDF (8,438 of 8,438) and executors today write it in
   Word and upload a PDF. The emblem is missing until we have the image; DocNet adds the registration mark.
@@ -188,7 +197,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   approval, so the assistant can check an appeal's classification against its text and correct it; DocNet citizen
   search, a citizen's appeals in DocNet with who executed them, and `set_appeal_citizen_in_docnet` on approval, so it
   can find the citizen named in the text, point out earlier appeals and propose the last one's executor;
-  `find_providers` and `open_provider_request`, which opens the request page with the provider it found;
+  `find_providers` and `open_provider_request`, which opens the request dialog with the provider it found, and
+  `create_provider_request_in_docnet` on approval, with the standard letter and the signer it asked for;
   conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
@@ -210,8 +220,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Batch resolutions from the chat:** several appeals in one confirmation.
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
 - **Sending a created request for signing from Suplika:** the signing stage with the head (`doc_recstage` of kind
-  SIGN, `doc_recparticipant`) and `startReconciliation`; and creating a request from the chat with the letter as the
-  page has it.
+  SIGN, `doc_recparticipant`) and `startReconciliation`.
 - **Requests beyond the template:** questions specific to the complaint written by the model, and requests to the
   technical body for measurements, once the department describes its rules for them.
 - **Measure the assistant's classification** against the department's labels: all 16,201 appeals on the test server

@@ -11,6 +11,7 @@ export const plannedTools = {
   find_citizens_in_docnet: 'Знайти громадян у реєстрі DocNet за ПІБ',
   find_providers: 'Знайти постачальника, якому писати запит',
   open_provider_request: 'Відкрити проєкт запиту до постачальника',
+  create_provider_request_in_docnet: 'Створити запит до постачальника в DocNet, після підтвердження',
   get_citizen_appeals_in_docnet: 'Показати звернення громадянина в DocNet і хто їх виконував',
   get_citizen_options: 'Показати категорії й соціальні стани громадян з DocNet',
   register_appeal_in_docnet: 'Зареєструвати звернення в DocNet, після підтвердження',

@@ -51,6 +51,7 @@ const toolPhrases: Record<string, string> = {
   find_citizens_in_docnet: 'Гортаю реєстр громадян',
   find_providers: 'Шукаю постачальника',
   open_provider_request: 'Готую проєкт запиту',
+  create_provider_request_in_docnet: 'Створюю запит у DocNet',
   get_citizen_appeals_in_docnet: 'Піднімаю попередні звернення',
   get_citizen_options: 'Звіряюся з довідниками',
   register_appeal_in_docnet: 'Реєструю звернення в журналі',

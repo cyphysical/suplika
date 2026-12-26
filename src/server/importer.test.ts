@@ -53,6 +53,10 @@ class FakeSource implements Source {
     return []
   }
 
+  async requestsOf(): Promise<[]> {
+    return []
+  }
+
   appeals: Appeal[] = []
   queries: AppealQuery[] = []
 
@@ -102,8 +106,9 @@ class FakeStore implements ImportStore {
   async saveAppeals(appeals: AppealRecord[]): Promise<void> {
     this.saves++
     for (const a of appeals) {
-      const { resolutions, ...fields } = a
+      const { resolutions, requests, ...fields } = a
       void resolutions
+      void requests
       this.appeals.set(a.docnetId, { ...fields, id: this.appeals.get(a.docnetId)?.id ?? `uuid-${a.docnetId}` })
     }
   }

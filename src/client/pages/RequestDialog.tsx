@@ -1,21 +1,19 @@
-import { ArrowLeftIcon, DownloadIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
+import { DownloadIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { errorText } from '@/errors'
 import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
-import { Appeal } from '../../shared/Appeal'
 import { Provider } from '../../shared/Provider'
 import { ProvidersController, type RequestLetter } from '../../shared/ProvidersController'
 import { CreateRequestButton } from './CreateRequestButton'
 
-/** How long the page waits after the last edit before rendering the PDF again, in milliseconds. */
+/** How long the dialog waits after the last edit before rendering the PDF again, in milliseconds. */
 const renderDelay = 600
 
 /** Renders the letter as a PDF on the server. */
@@ -30,42 +28,41 @@ async function renderPdf(letter: RequestLetter): Promise<Blob> {
 }
 
 /**
- * A request to a provider about an appeal: the department's standard letter, filled from the appeal, to edit beside its
- * PDF. The letter lives in the page until it is downloaded or created in DocNet as an unsigned outgoing document. The provider comes
- * from the address (?provider=, as the assistant opens it) or is picked here.
+ * A request to a provider about an appeal, in a dialog over the appeal: the department's standard letter, filled from
+ * the appeal, to edit beside its PDF. The letter lives in the dialog until it is downloaded or created in DocNet as an
+ * unsigned outgoing document; closing the dialog drops it. The provider is given (as the assistant opens it) or picked
+ * here.
  */
-export function RequestPage() {
-  const { id = '' } = useParams()
-  const [params, setParams] = useSearchParams()
-  const providerId = params.get('provider') ?? undefined
-  const [appeal, setAppeal] = useState<Appeal | null>()
+export function RequestDialog({
+  appealId,
+  regNumber,
+  providerId,
+  onProviderChange,
+  onClose,
+  onCreated,
+}: {
+  appealId: string
+  regNumber?: string | null
+  providerId?: string
+  onProviderChange: (providerId: string) => void
+  onClose: () => void
+  onCreated: () => void
+}) {
   const [letter, setLetter] = useState<RequestLetter>()
   const [error, setError] = useState<string>()
   const [pdf, setPdf] = useState<string>()
   const [rendering, setRendering] = useState(false)
 
-  useEffect(() => {
-    let current = true
-    remult
-      .repo(Appeal)
-      .findId(id)
-      .then((a) => current && setAppeal(a ?? null))
-      .catch((err: unknown) => current && setError(errorText(err)))
-    return () => {
-      current = false
-    }
-  }, [id])
-
   // The standard letter for the appeal and the chosen provider; choosing another changes only the addressee.
   useEffect(() => {
     let current = true
-    ProvidersController.draft(id, providerId)
+    ProvidersController.draft(appealId, providerId)
       .then((l) => current && setLetter((prev) => (prev ? { ...prev, addressee: l.addressee } : l)))
       .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
     }
-  }, [id, providerId])
+  }, [appealId, providerId])
 
   // The PDF, once the edits pause.
   useEffect(() => {
@@ -94,115 +91,90 @@ export function RequestPage() {
 
   const redraft = async () => {
     try {
-      setLetter(await ProvidersController.draft(id, providerId))
+      setLetter(await ProvidersController.draft(appealId, providerId))
     } catch (err) {
       toast.error(errorText(err))
     }
   }
 
-  const back = (
-    <Link
-      to={`/appeals/${id}`}
-      className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeftIcon className="size-4" /> До звернення
-    </Link>
-  )
-
-  if (error) {
-    return (
-      <div className="space-y-4">
-        {back}
-        <p className="text-destructive">Не вдалося завантажити: {error}</p>
-      </div>
-    )
-  }
-  if (appeal === null) {
-    return (
-      <div className="space-y-4">
-        {back}
-        <p>Звернення не знайдено.</p>
-      </div>
-    )
-  }
-
-  const fileName = `Запит ${appeal?.regNumber ?? ''} ${letter?.addressee ?? ''}`.replace(/[\\/:*?"<>|«»]/g, '').trim()
+  const fileName = `Запит ${regNumber ?? ''} ${letter?.addressee ?? ''}`.replace(/[\\/:*?"<>|«»]/g, '').trim()
 
   return (
-    <div className="space-y-4">
-      {back}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle>
-              Запит до постачальника{appeal?.regNumber ? ` щодо звернення ${appeal.regNumber}` : ''}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <ProviderPicker selected={providerId} onSelect={(p) => setParams({ provider: p })} />
-            {letter && (
-              <>
-                <Part label="Адресат">
-                  <Input value={letter.addressee} onChange={(e) => set('addressee')(e.target.value)} />
-                </Part>
-                <Part label="Текст (абзаци через порожній рядок)">
-                  <Textarea rows={16} value={letter.body} onChange={(e) => set('body')(e.target.value)} />
-                </Part>
-                <Part label="Додаток">
-                  <Input value={letter.annex} onChange={(e) => set('annex')(e.target.value)} />
-                </Part>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Part label="Посада підписанта">
-                    <Textarea
-                      rows={2}
-                      value={letter.signerPosition}
-                      onChange={(e) => set('signerPosition')(e.target.value)}
-                    />
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex h-[92vh] flex-col sm:max-w-[min(96rem,95vw)]">
+        <DialogHeader>
+          <DialogTitle>Запит до постачальника{regNumber ? ` щодо звернення ${regNumber}` : ''}</DialogTitle>
+          <DialogDescription>
+            Стандартний текст відділу, заповнений даними звернення. Праворуч — лист у PDF, як його буде створено.
+          </DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <p className="text-destructive">Не вдалося підготувати запит: {error}</p>
+        ) : (
+          <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-2">
+            <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
+              <ProviderPicker selected={providerId} onSelect={onProviderChange} />
+              {letter && (
+                <>
+                  <Part label="Адресат">
+                    <Input value={letter.addressee} onChange={(e) => set('addressee')(e.target.value)} />
                   </Part>
-                  <Part label="Підписант">
-                    <Input
-                      value={letter.signerName}
-                      placeholder="Ім'я ПРІЗВИЩЕ"
-                      onChange={(e) => set('signerName')(e.target.value)}
-                    />
+                  <Part label="Текст (абзаци через порожній рядок)">
+                    <Textarea rows={14} value={letter.body} onChange={(e) => set('body')(e.target.value)} />
                   </Part>
-                </div>
-                <Part label="Виконавець і телефон">
-                  <Input value={letter.executor} onChange={(e) => set('executor')(e.target.value)} />
-                </Part>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => void redraft()}>
-                    <RotateCcwIcon /> Текст за шаблоном
-                  </Button>
-                  <Button variant="outline" asChild disabled={!pdf}>
-                    <a href={pdf} download={`${fileName}.pdf`}>
-                      <DownloadIcon /> Завантажити PDF
-                    </a>
-                  </Button>
-                  <CreateRequestButton
-                    appealId={id}
-                    providerId={providerId}
-                    letter={letter}
-                    regNumber={appeal?.regNumber}
-                  />
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-        <div className="min-h-[80vh] overflow-hidden rounded-xl border bg-muted">
-          {pdf ? (
-            <iframe
-              title="Запит, PDF"
-              src={pdf}
-              className={`size-full min-h-[80vh] ${rendering ? 'opacity-60' : ''}`}
-            />
-          ) : (
-            <p className="p-4 text-sm text-muted-foreground">Готую PDF…</p>
-          )}
-        </div>
-      </div>
-    </div>
+                  <Part label="Додаток">
+                    <Input value={letter.annex} onChange={(e) => set('annex')(e.target.value)} />
+                  </Part>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Part label="Посада підписанта">
+                      <Textarea
+                        rows={2}
+                        value={letter.signerPosition}
+                        onChange={(e) => set('signerPosition')(e.target.value)}
+                      />
+                    </Part>
+                    <Part label="Підписант">
+                      <Input
+                        value={letter.signerName}
+                        placeholder="Ім'я ПРІЗВИЩЕ"
+                        onChange={(e) => set('signerName')(e.target.value)}
+                      />
+                    </Part>
+                  </div>
+                  <Part label="Виконавець і телефон">
+                    <Input value={letter.executor} onChange={(e) => set('executor')(e.target.value)} />
+                  </Part>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={() => void redraft()}>
+                      <RotateCcwIcon /> Текст за шаблоном
+                    </Button>
+                    <Button variant="outline" asChild disabled={!pdf}>
+                      <a href={pdf} download={`${fileName}.pdf`}>
+                        <DownloadIcon /> Завантажити PDF
+                      </a>
+                    </Button>
+                    <CreateRequestButton
+                      appealId={appealId}
+                      providerId={providerId}
+                      letter={letter}
+                      regNumber={regNumber}
+                      onDone={onCreated}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="min-h-[60vh] overflow-hidden rounded-xl border bg-muted xl:min-h-0">
+              {pdf ? (
+                <iframe title="Запит, PDF" src={pdf} className={`size-full ${rendering ? 'opacity-60' : ''}`} />
+              ) : (
+                <p className="p-4 text-sm text-muted-foreground">Готую PDF…</p>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

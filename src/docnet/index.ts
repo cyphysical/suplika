@@ -20,6 +20,7 @@ export {
   type Executor,
   type Question,
   type QuestionGroup,
+  type OutgoingRequest,
   type Resolution,
   type ResolutionExecutor,
 } from './appeals.js'

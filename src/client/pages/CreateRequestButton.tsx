@@ -25,11 +25,14 @@ export function CreateRequestButton({
   providerId,
   letter,
   regNumber,
+  onDone,
 }: {
   appealId: string
   providerId?: string
   letter?: RequestLetter
   regNumber?: string | null
+  /** After the request is created: DocNet's copy of the appeal, with it, has been read back. */
+  onDone: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [planId, setPlanId] = useState<string>()
@@ -59,6 +62,7 @@ export function CreateRequestButton({
         { duration: 15_000 },
       )
       setOpen(false)
+      onDone()
     } catch (err) {
       toast.error(`Запит не створено: ${errorText(err)}`, { duration: 15_000 })
       setOpen(false)
