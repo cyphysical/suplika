@@ -1,3 +1,4 @@
+import { CitizenLink } from '@/citizenDialog'
 import {
   ArrowLeftIcon,
   Columns2Icon,
@@ -22,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 import { ImportController } from '../../shared/ImportController'
 import { RegisterButton } from './RegisterButton'
+import { CitizenPicker } from './CitizenPicker'
 import { SplitView } from '@/components/SplitView'
 import { ResolutionTree } from '@/resolutions'
 import { Textarea } from '@/components/ui/textarea'
@@ -30,7 +32,6 @@ import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
-import { EntityLink } from '@/components/EntityLink'
 import { appealChanged, textRecognized } from '@/assistant/events'
 import { Appeal } from '../../shared/Appeal'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
@@ -153,11 +154,18 @@ export function AppealPage() {
                 <CardContent>
                   <dl className="grid gap-3 text-sm">
                     <Field label="Громадянин">
-                      {appeal.citizenId ? (
-                        <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
-                      ) : (
-                        <span className="text-muted-foreground">Невідомий</span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {appeal.citizenId ? (
+                          <CitizenLink id={appeal.citizenId}>{appeal.citizenName}</CitizenLink>
+                        ) : (
+                          <span className="text-muted-foreground">Невідомий</span>
+                        )}
+                        <CitizenPicker
+                          appealId={appeal.id}
+                          current={appeal.citizenName}
+                          onDone={() => setReloads((n) => n + 1)}
+                        />
+                      </div>
                       {appeal.citizenAssignedAt && (
                         <p className="text-xs text-muted-foreground">
                           Змінено в Супліці {formatDateTime(appeal.citizenAssignedAt)}, ще не надіслано в DocNet

@@ -1,6 +1,7 @@
 import type { CitizenAppeal, Citizen as DocnetCitizen, Option } from '../docnet/index.js'
 import { citizenRecord } from './importer.js'
 import type { Store } from './store.js'
+import type { FoundCitizen } from '../shared/CitizensController.js'
 
 /** What the lookups read from DocNet. The DocNet client satisfies it. */
 export interface LookupSource {
@@ -10,14 +11,7 @@ export interface LookupSource {
   citizenOptions(signal?: AbortSignal): Promise<{ categories: Option[]; socialStatuses: Option[] }>
 }
 
-/** A citizen DocNet found, stored in Suplika, with how many appeals of theirs DocNet has. */
-export interface FoundCitizen {
-  citizenId: string
-  fullName: string
-  birthDate: string | undefined
-  address: string | undefined
-  appealsInDocNet: number
-}
+export type { FoundCitizen }
 
 /** One of a citizen's appeals in DocNet, with its executor as a Suplika executor when Suplika has them. */
 export interface CitizenAppealView {

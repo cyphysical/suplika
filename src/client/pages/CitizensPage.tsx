@@ -1,9 +1,9 @@
 import { RefreshCwIcon } from 'lucide-react'
+import { CitizenLink, useCitizenHref } from '@/citizenDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { type DataTableColumn } from '@/components/DataTable'
-import { EntityLink } from '@/components/EntityLink'
 import { EntityTable } from '@/components/EntityTable'
 import { GenderSelect, genderName } from '@/components/GenderSelect'
 import { IconButton } from '@/components/IconButton'
@@ -28,9 +28,7 @@ const columns: DataTableColumn<Citizen>[] = [
   {
     id: 'fullName',
     header: 'ПІБ',
-    cell: ({ row }) => (
-      <EntityLink to={`/citizens/${row.original.id}`}>{row.original.fullName || 'Без імені'}</EntityLink>
-    ),
+    cell: ({ row }) => <CitizenLink id={row.original.id}>{row.original.fullName || 'Без імені'}</CitizenLink>,
   },
   {
     id: 'birthDate',
@@ -73,6 +71,7 @@ export function CitizensPage() {
   const [importing, setImporting] = useState(false)
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
+  const citizenHref = useCitizenHref()
 
   useEffect(() => {
     let current = true
@@ -147,7 +146,7 @@ export function CitizensPage() {
         data={citizens}
         getRowId={(c) => c.id}
         rowLabel={citizenLabel}
-        onRowClick={(c) => void navigate(`/citizens/${c.id}`)}
+        onRowClick={(c) => void navigate(citizenHref(c.id))}
         empty={
           query ? 'Нікого не знайдено.' : 'Громадян ще немає. Імпортуйте їх з DocNet разом зі зверненнями або за ПІБ.'
         }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CitizenLink } from '@/citizenDialog'
 import type { ColumnVisibilityState, DataTableColumn } from '@/components/DataTable'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime, formatDay } from '@/format'
@@ -38,11 +39,7 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     id: 'citizen',
     header: 'Громадянин',
     cell: ({ row }) =>
-      row.original.citizenId ? (
-        <EntityLink to={`/citizens/${row.original.citizenId}`}>{row.original.citizenName}</EntityLink>
-      ) : (
-        ''
-      ),
+      row.original.citizenId ? <CitizenLink id={row.original.citizenId}>{row.original.citizenName}</CitizenLink> : '',
     meta: { className: 'max-w-56 truncate' },
   },
   {

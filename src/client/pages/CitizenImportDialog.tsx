@@ -36,7 +36,7 @@ function columns(close: () => void): DataTableColumn<ListedCitizen>[] {
         const c = row.original
         const name = c.fullName || 'Без імені'
         return c.citizenId ? (
-          <EntityLink to={`/citizens/${c.citizenId}`} onClick={close}>
+          <EntityLink to={`/citizens?citizen=${c.citizenId}`} onClick={close}>
             {name}
           </EntityLink>
         ) : (

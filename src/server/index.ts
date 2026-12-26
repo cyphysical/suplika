@@ -69,6 +69,7 @@ async function main(): Promise<void> {
   CitizensController.importer = new CitizenImporter(client, store, { limit: 200, log })
   ExecutorsController.importer = new ExecutorImporter(client, store, { log })
   CitizensController.store = store
+  CitizensController.lookups = new DocnetLookups(client, store)
   ExecutorsController.store = store
   QuestionsController.importer = new QuestionImporter(client, db, { log })
   const importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })

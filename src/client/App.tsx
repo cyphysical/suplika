@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { AssistantPanel } from '@/assistant/AssistantPanel'
 import { openPage } from '@/assistant/events'
 import { AssistantLauncher } from '@/assistant/AssistantLauncher'
@@ -11,7 +11,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppealPage } from './pages/AppealPage'
 import { AppealsPage } from './pages/AppealsPage'
-import { CitizenPage } from './pages/CitizenPage'
+import { CitizenDialog } from './citizenDialog'
 import { CitizensPage } from './pages/CitizensPage'
 import { ExecutorPage } from './pages/ExecutorPage'
 import { ExecutorsPage } from './pages/ExecutorsPage'
@@ -77,18 +77,25 @@ function Shell() {
             <Route path="/appeals/:id" element={<AppealPage />} />
             <Route path="/appeals/:id/request" element={<RequestPage />} />
             <Route path="/citizens" element={<CitizensPage />} />
-            <Route path="/citizens/:id" element={<CitizenPage />} />
+            <Route path="/citizens/:id" element={<OldCitizenAddress />} />
             <Route path="/executors" element={<ExecutorsPage />} />
             <Route path="/executors/:id" element={<ExecutorPage />} />
             <Route path="/questions" element={<QuestionsPage />} />
             <Route path="*" element={<p>Сторінку не знайдено.</p>} />
           </Routes>
+          <CitizenDialog />
         </main>
       </SidebarInset>
       {available &&
         (open ? <AssistantPanel onClose={() => setOpen(false)} /> : <AssistantLauncher onOpen={() => setOpen(true)} />)}
     </SidebarProvider>
   )
+}
+
+/** The citizen's former page, /citizens/<id>: the appeals list with the citizen opened over it. */
+function OldCitizenAddress() {
+  const { id = '' } = useParams()
+  return <Navigate to={`/?citizen=${encodeURIComponent(id)}`} replace />
 }
 
 /** Toasts in the user's theme: shadcn's Toaster reads next-themes, which Suplika does not use, so it is passed here. */

@@ -184,12 +184,20 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   appeal's column gives way.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
-- **Sidebar:** administration (executors, the classifier) grouped at the bottom and folded under its title unless
-  its page is open (2026-12-26), as staff rarely need it; collapsed to icons, the sidebar shows all and its logo is «С».
+- **Sidebar:** appeals only at the top: citizens are reached from their appeals, and their list was dropped from the
+  sidebar (2026-12-26). Administration (executors, the classifier) is grouped at the bottom and folded under its
+  title unless its page is open (2026-12-26), as staff rarely need it; collapsed to icons, the sidebar shows all and
+  its logo is «С».
 - **DocNet buttons name the action, not what it acts on** (2026-12-26): «Створити в DocNet», «Оновити з DocNet»,
   «Імпорт з DocNet»; the page says what, and naming it again confused. Confirmation dialogs still say what they write.
 - **DocNet buttons look alike** (2026-12-26): outline icon buttons on every page, refreshing, importing, registering
   or creating, not primary on lists and outline on details.
+- **A citizen opens as a dialog over the page, not a page of their own** (2026-12-26): a glance at who they are and
+  their appeals in Suplika, each opening the appeal. `?citizen=<id>` in the address opens it, so back closes it; the old
+  `/citizens/<id>` leads there. Not modal, so the assistant beside it stays usable and sees the citizen.
+- **The appeal's citizen can be changed from the appeal page** (2026-12-26): a dialog searches DocNet's register as
+  one types (with birth date, address and appeal count, to tell namesakes apart); picking a person plans the change and
+  shows who replaces whom; confirming writes it as the assistant's `set_appeal_citizen_in_docnet` does.
 - **An appeal's requests are a table in its «Запити» tab** (2026-12-26), since there may be several: number
   (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит» opens the request
   page.
