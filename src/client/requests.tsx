@@ -63,8 +63,7 @@ export function RequestsTable({
   }, [appealId, reloads])
 
   return (
-    // Tall enough to read as a section of its own, even with no requests yet.
-    <Card className="min-h-64">
+    <Card>
       <CardHeader>
         <CardTitle>Запити до постачальників</CardTitle>
         <CardAction>

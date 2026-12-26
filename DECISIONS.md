@@ -154,15 +154,17 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   arrow.
 - **One DocNet button on a table of appeals:** with nothing selected it fetches new appeals; with rows selected it
   refreshes them from DocNet. It turns while the page refreshes what it shows.
-- **Appeal page:** the document on the left (scan, text or both side by side), the details card and resolutions on the
-  right, with a handle between them to share the width, remembered across visits. The appeal's actions (refresh from
-  DocNet, register) sit above the card, level with the document's view toggle, not in the card.
+- **Appeal page:** the document on the left (scan, text or both side by side) and the appeal on the right, with a
+  handle between them to share the width, remembered across visits. The appeal is in tabs (2026-12-26): «Загальне»
+  (the details), «Резолюції», «Запити», so each has the column's height instead of being stacked; drafting a request
+  shows «Запити». The tabs and the appeal's actions (refresh from DocNet, register) are one row, level with the
+  document's view toggle.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
-- **An appeal's requests are a table under the document and the card** (2026-12-26), across the page, since there may
-  be several: number (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит»
-  opens the request dialog.
+- **An appeal's requests are a table in its «Запити» tab** (2026-12-26), since there may be several: number
+  (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит» opens the request
+  dialog.
 - **A request to a provider is drafted in a dialog over its appeal** (2026-12-26; first a page of its own), nearly the
   size of the screen and open while the address says `?request=new`, so the assistant and its card can open it: the
   department's standard letter filled from the appeal (citizen, incoming number and date, reply within 14 days of

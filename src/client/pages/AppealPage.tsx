@@ -9,7 +9,7 @@ import {
   ScanTextIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshButton } from '@/components/RefreshButton'
 import { RequestsTable } from '@/requests'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 import { ImportController } from '../../shared/ImportController'
 import { RegisterButton } from './RegisterButton'
@@ -43,6 +44,12 @@ export function AppealPage() {
   const [error, setError] = useState<string>()
   // Incremented to load the appeal again after refreshing it from DocNet, here or through the assistant.
   const [reloads, setReloads] = useState(0)
+  // The side's tab; a request being drafted (?request=new, as the assistant opens it) shows the requests.
+  const [params] = useSearchParams()
+  const drafting = params.get('request') === 'new'
+  const [tab, setTab] = useState('general')
+  // Adjusted while rendering, as React advises for state that follows the address; it stays after the dialog closes.
+  if (drafting && tab !== 'requests') setTab('requests')
 
   // The assistant changed this appeal in DocNet and Suplika read it back: show it.
   useEffect(() => {
@@ -118,20 +125,27 @@ export function AppealPage() {
       <SplitView
         id="suplika.appeal.split"
         side={
-          <div className="space-y-6">
-            <div className="space-y-3">
-              {/* The appeal's actions, level with the document's view toggle across the handle. */}
-              <div className="flex justify-end gap-2">
+          <Tabs value={tab} onValueChange={setTab} className="gap-3">
+            {/* The tabs and the appeal's actions, level with the document's view toggle across the handle. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <TabsList>
+                <TabsTrigger value="general">Загальне</TabsTrigger>
+                <TabsTrigger value="resolutions">Резолюції</TabsTrigger>
+                <TabsTrigger value="requests">Запити</TabsTrigger>
+              </TabsList>
+              <div className="ml-auto flex gap-2">
                 {appeal.state === 'NEW' && (
                   <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
                 )}
                 <RefreshButton
                   running={refreshing}
                   appealIds={[appeal.id]}
-                  label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}
+                  label={`Оновити з DocNet, з резолюціями й запитами. Оновлено ${formatDateTime(appeal.importedAt)}`}
                   onRefreshed={() => setReloads((n) => n + 1)}
                 />
               </div>
+            </div>
+            <TabsContent value="general">
               <Card className="h-fit">
                 <CardHeader>
                   <CardTitle>
@@ -200,12 +214,19 @@ export function AppealPage() {
                   </dl>
                 </CardContent>
               </Card>
-            </div>
-            <section className="space-y-3">
-              <h2 className="font-semibold">Резолюції</h2>
+            </TabsContent>
+            <TabsContent value="resolutions">
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
-            </section>
-          </div>
+            </TabsContent>
+            <TabsContent value="requests">
+              <RequestsTable
+                appealId={appeal.id}
+                regNumber={appeal.regNumber}
+                reloads={reloads}
+                onCreated={() => setReloads((n) => n + 1)}
+              />
+            </TabsContent>
+          </Tabs>
         }
         main={
           <div className="@container min-w-0 space-y-3">
@@ -247,12 +268,6 @@ export function AppealPage() {
             </div>
           </div>
         }
-      />
-      <RequestsTable
-        appealId={appeal.id}
-        regNumber={appeal.regNumber}
-        reloads={reloads}
-        onCreated={() => setReloads((n) => n + 1)}
       />
     </div>
   )
