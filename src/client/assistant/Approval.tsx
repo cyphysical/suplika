@@ -320,7 +320,7 @@ export function RequestApproval({
   decided,
   onDecide,
 }: {
-  input: { id: string; providerId: string; signerName: string }
+  input: { id: string; providerId: string; signerName?: string }
   decided: boolean | undefined
   onDecide: (approved: boolean) => void
 }) {
@@ -349,7 +349,7 @@ export function RequestApproval({
             : provider && `${provider.name}${provider.edrpou ? `, ЄДРПОУ ${provider.edrpou}` : ''}`}
         </dd>
         <dt className="text-muted-foreground">Підписант</dt>
-        <dd>{input.signerName}</dd>
+        <dd>{input.signerName?.trim() || 'Виконавець звернення'}</dd>
         <dt className="text-muted-foreground">Лист</dt>
         <dd>
           Стандартний текст відділу, заповнений даними звернення.{' '}

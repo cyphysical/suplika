@@ -611,22 +611,28 @@ export function assistantTools(
 
       create_provider_request_in_docnet: tool({
         description:
-          'Створити в DocNet запит до постачальника щодо звернення: непідписаний вихідний документ «Запит до операторів ЗВГ» зі стандартним текстом відділу, заповненим даними звернення, у PDF, адресований постачальнику; виконавець потім надсилає його на підпис у DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди постачальника (find_providers) і узгодь його з користувачем; спитай, хто підписує (ім’я ПРІЗВИЩЕ), якщо користувач не сказав. Якщо лист треба змінити, відкрий його на сторінці (open_provider_request) замість цього.',
-        inputSchema: jsonSchema<{ id: string; providerId: string; signerName: string }>({
+          'Створити в DocNet запит до постачальника щодо звернення: непідписаний вихідний документ «Запит до операторів ЗВГ» зі стандартним текстом відділу, заповненим даними звернення, у PDF, адресований постачальнику; виконавець потім надсилає його на підпис у DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди постачальника (find_providers) і узгодь його з користувачем; підписує виконавець звернення, якщо користувач не назвав іншого підписанта. Якщо лист треба змінити, відкрий його на сторінці (open_provider_request) замість цього.',
+        inputSchema: jsonSchema<{ id: string; providerId: string; signerName?: string }>({
           type: 'object',
           properties: {
             id: { type: 'string', description: 'ID звернення в Супліці' },
             providerId: { type: 'string', description: 'ID постачальника з find_providers' },
-            signerName: { type: 'string', description: 'Хто підписує, як у листі: «Ім’я ПРІЗВИЩЕ»' },
+            signerName: {
+              type: 'string',
+              description: 'Хто підписує, як у листі: «Ім’я ПРІЗВИЩЕ», лише якщо не виконавець звернення',
+            },
           },
-          required: ['id', 'providerId', 'signerName'],
+          required: ['id', 'providerId'],
           additionalProperties: false,
         }),
         needsApproval: plan('request', () => ({ kind: 'request' })),
         execute: async ({ id, providerId, signerName }, { toolCallId }) => {
           try {
             const letter = await ProvidersController.draft(id, providerId)
-            const made = await actions.createRequest(toolCallId, id, providerId, { ...letter, signerName })
+            // The executor signs, as in the standard letter, unless the user named someone else.
+            const signed = { ...letter, signerName: signerName?.trim() || letter.signerName }
+            if (!signed.signerName) return { appealId: id, error: 'Звернення не має виконавця: назви підписанта' }
+            const made = await actions.createRequest(toolCallId, id, providerId, signed)
             return {
               appealId: id,
               createdInDocNet: true,

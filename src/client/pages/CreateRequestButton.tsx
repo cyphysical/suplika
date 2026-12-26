@@ -76,9 +76,11 @@ export function CreateRequestButton({
 
   return (
     <>
-      <Button disabled={!!missing || !letter} title={missing} onClick={() => void start()}>
+      <Button disabled={!!missing || !letter} onClick={() => void start()}>
         <SendIcon /> Створити в DocNet
       </Button>
+      {/* Said beside the button: a disabled button shows no tooltip. */}
+      {missing && <span className="self-center text-sm text-muted-foreground">{missing}, щоб створити в DocNet</span>}
       <AlertDialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>

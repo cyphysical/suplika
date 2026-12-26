@@ -18,7 +18,17 @@ export interface ProviderSource {
  */
 const replyDays = 14
 
-/** The signer of the department's requests, by position; the name is the executor's to fill. */
+/**
+ * A name as a letter's signature has it, «Ім'я ПРІЗВИЩЕ», from DocNet's full name, surname first: «Прізвище Ім'я По
+ * батькові» or «Прізвище Ім'я»; any other shape as it is.
+ */
+export function signatureName(fullName: string): string {
+  const words = fullName.trim().split(/\s+/)
+  const [surname, name] = words
+  return surname && name && words.length <= 3 ? `${name} ${surname.toLocaleUpperCase('uk')}` : fullName.trim()
+}
+
+/** The signer's position in the department's requests. */
 const signerPosition = 'Начальник Відділу по роботі\nзі зверненнями громадян НКЕК'
 
 /** A date as the department's letters write it, DD.MM.YYYY, in Kyiv. */
@@ -127,7 +137,8 @@ export class ProviderRequests implements ProvidersApi {
       }),
       annex: scan ? `Додаток: на ${sheets} арк. в 1 прим.` : '',
       signerPosition,
-      signerName: '',
+      // The appeal's executor signs by default, as the executor prepares and sends the request.
+      signerName: executor ? signatureName(executor.fullName) : '',
       executor: executor?.shortName || appeal.executorName || '',
     }
   }

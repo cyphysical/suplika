@@ -1,11 +1,25 @@
-import { ArrowLeftIcon, CheckIcon, ChevronsUpDownIcon, DownloadIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  Columns2Icon,
+  DownloadIcon,
+  FileTextIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  SearchIcon,
+  UndoIcon,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { errorText } from '@/errors'
@@ -13,7 +27,36 @@ import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 import { Provider } from '../../shared/Provider'
 import { Appeal } from '../../shared/Appeal'
 import { ProvidersController, type RequestLetter } from '../../shared/ProvidersController'
+import { RequestDraft } from '../../shared/RequestDraft'
 import { CreateRequestButton } from './CreateRequestButton'
+
+/** What the request page shows: the form, the document, or both side by side. */
+type LetterView = 'form' | 'document' | 'both'
+
+const viewKey = 'suplika.request.view'
+
+/** The request page's view, remembered across requests and visits; both by default. */
+function useLetterView(): [LetterView, (v: LetterView) => void] {
+  const [view, setState] = useState<LetterView>(() => {
+    const v = localStorage.getItem(viewKey)
+    return v === 'form' || v === 'document' || v === 'both' ? v : 'both'
+  })
+  const set = (v: LetterView) => {
+    localStorage.setItem(viewKey, v)
+    setState(v)
+  }
+  return [view, set]
+}
+
+/** A saved draft's letter. */
+const letterOf = (d: RequestDraft): RequestLetter => ({
+  addressee: d.addressee,
+  body: d.body,
+  annex: d.annex,
+  signerPosition: d.signerPosition,
+  signerName: d.signerName,
+  executor: d.executor,
+})
 
 /** How long the page waits after the last edit before rendering the PDF again, in milliseconds. */
 const renderDelay = 600
@@ -38,9 +81,14 @@ async function renderPdf(letter: RequestLetter): Promise<Blob> {
 export function RequestPage() {
   const { id: appealId = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const providerId = params.get('provider') ?? undefined
+  // A draft saved in Suplika, if the page edits one; the address keeps it, beside the provider.
+  const draftId = params.get('draft') ?? undefined
+  const [draftProvider, setDraftProvider] = useState<string>()
+  // The provider picked here (the address, as the assistant opens it), else the saved draft's.
+  const providerId = params.get('provider') ?? draftProvider
   const navigate = useNavigate()
   const [regNumber, setRegNumber] = useState<string | null>()
+  const [view, setView] = useLetterView()
 
   useEffect(() => {
     let current = true
@@ -54,9 +102,25 @@ export function RequestPage() {
     }
   }, [appealId])
 
-  const onProviderChange = (p: string) => setParams({ provider: p }, { replace: true })
+  const setParam = (k: string, v: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set(k, v)
+        return next
+      },
+      { replace: true },
+    )
+  // Whether the user has just picked a provider, whose name then becomes the addressee.
+  const picked = useRef(false)
+  const onProviderChange = (p: string) => {
+    picked.current = true
+    setParam('provider', p)
+  }
   const toRequests = `/appeals/${appealId}?tab=requests`
   const [letter, setLetter] = useState<RequestLetter>()
+  // The standard letter as drafted: its provider as addressee and its executor as signer, to go back to.
+  const [template, setTemplate] = useState<RequestLetter>()
   const [error, setError] = useState<string>()
   const [pdf, setPdf] = useState<string>()
   const [rendering, setRendering] = useState(false)
@@ -65,12 +129,64 @@ export function RequestPage() {
   useEffect(() => {
     let current = true
     ProvidersController.draft(appealId, providerId)
-      .then((l) => current && setLetter((prev) => (prev ? { ...prev, addressee: l.addressee } : l)))
+      .then((l) => {
+        if (!current) return
+        setTemplate(l)
+        // A new letter starts as the standard one; a saved draft keeps its own, loaded below.
+        setLetter((prev) => (prev ? (picked.current ? { ...prev, addressee: l.addressee } : prev) : draftId ? prev : l))
+        picked.current = false
+      })
       .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
     }
-  }, [appealId, providerId])
+  }, [appealId, providerId, draftId])
+
+  // The saved draft's letter and provider.
+  useEffect(() => {
+    if (!draftId) return
+    let current = true
+    remult
+      .repo(RequestDraft)
+      .findId(draftId)
+      .then((d) => {
+        if (!current) return
+        if (!d) return setError('Чернетку не знайдено')
+        setLetter((prev) => prev ?? letterOf(d))
+        setDraftProvider(d.providerId ?? undefined)
+      })
+      .catch((err: unknown) => current && setError(errorText(err)))
+    return () => {
+      current = false
+    }
+  }, [draftId])
+
+  const [saving, setSaving] = useState(false)
+  const saveDraft = async () => {
+    if (!letter) return
+    setSaving(true)
+    try {
+      const repo = remult.repo(RequestDraft)
+      const fields = { ...letter, appealId, providerId: providerId ?? null }
+      const saved = draftId ? await repo.update(draftId, fields) : await repo.insert(fields)
+      if (!draftId) setParam('draft', saved.id)
+      toast.success('Чернетку збережено в Супліці')
+    } catch (err) {
+      toast.error(`Не вдалося зберегти чернетку: ${errorText(err)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Once the request is in DocNet, its draft in Suplika has served.
+  const created = async () => {
+    if (draftId)
+      await remult
+        .repo(RequestDraft)
+        .delete(draftId)
+        .catch(() => undefined)
+    void navigate(toRequests)
+  }
 
   // The PDF, once the edits pause.
   useEffect(() => {
@@ -99,7 +215,9 @@ export function RequestPage() {
 
   const redraft = async () => {
     try {
-      setLetter(await ProvidersController.draft(appealId, providerId))
+      const l = await ProvidersController.draft(appealId, providerId)
+      setTemplate(l)
+      setLetter(l)
     } catch (err) {
       toast.error(errorText(err))
     }
@@ -115,23 +233,76 @@ export function RequestPage() {
       >
         <ArrowLeftIcon className="size-4" /> До звернення
       </Link>
-      <div>
-        <h1 className="text-lg font-semibold">
-          Запит до постачальника{regNumber ? ` щодо звернення ${regNumber}` : ''}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Стандартний текст відділу, заповнений даними звернення. Праворуч — лист у PDF, як його буде створено.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold">
+            Запит до постачальника{regNumber ? ` щодо звернення ${regNumber}` : ''}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Стандартний текст відділу, заповнений даними звернення, і лист у PDF, як його буде створено.
+          </p>
+        </div>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          aria-label="Що показувати"
+          value={view}
+          // Clicking the pressed item would unpress it; a view is always chosen.
+          onValueChange={(v) => v && setView(v as LetterView)}
+        >
+          <ToggleGroupItem value="form" aria-label="Лише форма">
+            <PencilIcon /> Форма
+          </ToggleGroupItem>
+          <ToggleGroupItem value="document" aria-label="Лише документ">
+            <FileTextIcon /> Документ
+          </ToggleGroupItem>
+          <ToggleGroupItem value="both" aria-label="Форма й документ поруч">
+            <Columns2Icon /> Поруч
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
+      {/* The page's actions, above both views, so the document alone still has them. */}
+      {letter && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={saving} onClick={() => void saveDraft()}>
+            <SaveIcon /> {draftId ? 'Зберегти чернетку' : 'Зберегти як чернетку'}
+          </Button>
+          <Button variant="outline" asChild disabled={!pdf}>
+            <a href={pdf} download={`${fileName}.pdf`}>
+              <DownloadIcon /> Завантажити PDF
+            </a>
+          </Button>
+          <CreateRequestButton
+            appealId={appealId}
+            providerId={providerId}
+            letter={letter}
+            regNumber={regNumber}
+            onDone={() => void created()}
+          />
+        </div>
+      )}
       {error ? (
         <p className="text-destructive">Не вдалося підготувати запит: {error}</p>
       ) : (
-        <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-2">
-          <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
+        // Side by side, never one under the other; either alone takes the width.
+        <div className={cn('grid min-h-0 flex-1 gap-4', view === 'both' && 'grid-cols-2')}>
+          <div className={cn('min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1', view === 'document' && 'hidden')}>
             <ProviderPicker selected={providerId} onSelect={onProviderChange} />
             {letter && (
               <>
-                <Part label="Адресат">
+                <Part
+                  label="Адресат"
+                  action={
+                    <UseDefault
+                      label="Постачальник"
+                      value={template?.addressee}
+                      current={letter.addressee}
+                      onUse={set('addressee')}
+                    />
+                  }
+                >
                   <Input value={letter.addressee} onChange={(e) => set('addressee')(e.target.value)} />
                 </Part>
                 <Part label="Текст (абзаци через порожній рядок)">
@@ -148,7 +319,17 @@ export function RequestPage() {
                       onChange={(e) => set('signerPosition')(e.target.value)}
                     />
                   </Part>
-                  <Part label="Підписант">
+                  <Part
+                    label="Підписант"
+                    action={
+                      <UseDefault
+                        label="Виконавець"
+                        value={template?.signerName}
+                        current={letter.signerName}
+                        onUse={set('signerName')}
+                      />
+                    }
+                  >
                     <Input
                       value={letter.signerName}
                       placeholder="Ім'я ПРІЗВИЩЕ"
@@ -159,27 +340,15 @@ export function RequestPage() {
                 <Part label="Виконавець і телефон">
                   <Input value={letter.executor} onChange={(e) => set('executor')(e.target.value)} />
                 </Part>
-                <div className="flex flex-wrap gap-2">
+                <div>
                   <Button variant="outline" onClick={() => void redraft()}>
                     <RotateCcwIcon /> Текст за шаблоном
                   </Button>
-                  <Button variant="outline" asChild disabled={!pdf}>
-                    <a href={pdf} download={`${fileName}.pdf`}>
-                      <DownloadIcon /> Завантажити PDF
-                    </a>
-                  </Button>
-                  <CreateRequestButton
-                    appealId={appealId}
-                    providerId={providerId}
-                    letter={letter}
-                    regNumber={regNumber}
-                    onDone={() => void navigate(toRequests)}
-                  />
                 </div>
               </>
             )}
           </div>
-          <div className="min-h-[60vh] overflow-hidden rounded-xl border bg-muted xl:min-h-0">
+          <div className={cn('min-w-0 overflow-hidden rounded-xl border bg-muted', view === 'form' && 'hidden')}>
             {pdf ? (
               <iframe title="Запит, PDF" src={pdf} className={`size-full ${rendering ? 'opacity-60' : ''}`} />
             ) : (
@@ -192,12 +361,35 @@ export function RequestPage() {
   )
 }
 
-function Part({ label, children }: { label: string; children: React.ReactNode }) {
+function Part({ label, action, children }: { label: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1.5 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      {children}
-    </label>
+    <div className="relative">
+      <label className="grid gap-1.5 text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        {children}
+      </label>
+      {action && <div className="absolute top-0 right-0 -mt-1">{action}</div>}
+    </div>
+  )
+}
+
+/** A small button by a field's label that puts the standard letter's value back in it. */
+function UseDefault({
+  label,
+  value,
+  current,
+  onUse,
+}: {
+  label: string
+  value?: string
+  current: string
+  onUse: (v: string) => void
+}) {
+  if (!value) return null
+  return (
+    <Button variant="ghost" size="xs" disabled={current === value} title={value} onClick={() => onUse(value)}>
+      <UndoIcon /> {label}
+    </Button>
   )
 }
 

@@ -5,6 +5,7 @@ import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
 import { Request } from '../shared/Request.js'
+import { RequestDraft } from '../shared/RequestDraft.js'
 import { Resolution, ResolutionExecutor } from '../shared/Resolution.js'
 import { v7 as uuidv7 } from 'uuid'
 import type { UIMessage } from 'ai'
@@ -26,6 +27,7 @@ export const entities = [
   Resolution,
   ResolutionExecutor,
   Request,
+  RequestDraft,
   StoredFile,
   AssistantChat,
   OcrText,
@@ -372,6 +374,7 @@ export class Store {
       await remult.repo(ResolutionExecutor).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(Resolution).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
       await remult.repo(Request).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
+      await remult.repo(RequestDraft).deleteMany({ where: { appealId: { $in: doomed.map((a) => a.id) } } })
 
       const md5s = [...new Set(doomed.flatMap((a) => (a.fileMd5 === null ? [] : [a.fileMd5])))]
       const stillUsed = new Set((await appeals.find({ where: { fileMd5: { $in: md5s } } })).map((a) => a.fileMd5))

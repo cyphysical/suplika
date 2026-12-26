@@ -176,14 +176,23 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   leaving the page drops it, and nothing is stored. Once created, the page returns to the appeal's «Запити» tab
   (`?tab=requests`). Its text is the template of the department's requests (two sent requests read, 2026-12-26): the
   same in every request but for those fields, so the model picks the provider and opens the letter rather than writing
-  it.
+  it. The page shows the form, the PDF or both side by side, with the appeal page's kind of toggle, remembered across
+  visits; never one under the other. Its actions (save the draft, download, create in DocNet) sit above both, so the PDF
+  alone still has them.
+- **A request's letter can be saved in Suplika as a draft without going to DocNet** (2026-12-26): the letter and its
+  provider, kept until the request is created in DocNet, which removes the draft, or until deleted. Drafts head the
+  «Запити» tab as «Чернетка в Супліці» and reopen on the request page (`?draft=`); DocNet's own NEW requests stay
+  DocNet's drafts.
 - **«Створити в DocNet» on the request page creates the request as executors do now** (2026-12-26): an unsigned outgoing
   document (state NEW) of kind `02out_zvg`, the year's journal as the latest request's, linked to the appeal
   (`toDocumentID`), made by the appeal's executor's post and department, the note «запит <номер>», the letter as its
   file (uploaded with `setDocument`, rendered on the server from the page's letter), and the provider as addressee, sent
   the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor sends it
   for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends it. A
-  planned write: it refuses if the appeal's state or its outgoing documents changed since the page opened.
+  planned write: it refuses if the appeal's state or its outgoing documents changed since the page opened. It needs a
+  provider and the signer's name, and says beside it which is missing; the letter is addressed to the chosen provider
+  and signed by the appeal's executor («Ім'я ПРІЗВИЩЕ» from DocNet's full name, surname first), and a small button by
+  each field puts that back after an edit; the chat creates it the same way unless the user names another signer.
 - **Letters are rendered as PDF on Suplika's server,** with pdfkit, in the department's form and Tinos (Times New
   Roman's metrics), because DocNet holds every request's letter as PDF (8,438 of 8,438) and executors today write it in
   Word and upload a PDF. The emblem is missing until we have the image; DocNet adds the registration mark.
