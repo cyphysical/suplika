@@ -184,7 +184,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   appeal's column gives way.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
-- **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
+- **Sidebar:** administration (executors, the classifier) grouped at the bottom and folded under its title unless
+  its page is open (2026-12-26), as staff rarely need it; collapsed to icons, the sidebar shows all and its logo is «С».
 - **DocNet buttons name the action, not what it acts on** (2026-12-26): «Створити в DocNet», «Оновити з DocNet»,
   «Імпорт з DocNet»; the page says what, and naming it again confused. Confirmation dialogs still say what they write.
 - **DocNet buttons look alike** (2026-12-26): outline icon buttons on every page, refreshing, importing, registering

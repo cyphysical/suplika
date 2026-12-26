@@ -1,7 +1,8 @@
-import { FileTextIcon, TagsIcon, UserCogIcon, UsersIcon } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import { ChevronRightIcon, FileTextIcon, TagsIcon, UserCogIcon, UsersIcon } from 'lucide-react'
+import { useState, type ComponentProps } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Sidebar,
   SidebarContent,
@@ -67,25 +68,12 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
       <SidebarContent>
         {groups.map((group) => (
           // The titled groups, such as administration, sit at the bottom, above the footer.
-          <SidebarGroup key={group ?? ''} className={group && group === groups.find(Boolean) ? 'mt-auto' : undefined}>
-            {group && <SidebarGroupLabel>{group}</SidebarGroupLabel>}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {sections
-                  .filter((s) => s.group === group)
-                  .map((s) => (
-                    <SidebarMenuItem key={s.url}>
-                      <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>
-                        <Link to={s.url}>
-                          {s.icon}
-                          <span>{s.title}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <SectionGroup
+            key={group ?? ''}
+            group={group}
+            current={current}
+            className={group && group === groups.find(Boolean) ? 'mt-auto' : undefined}
+          />
         ))}
       </SidebarContent>
       <SidebarFooter>
@@ -93,5 +81,60 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+/**
+ * A group of sections. A titled one, such as administration, starts folded under its title unless the page open is in
+ * it; folded to icons, the sidebar shows its sections anyway, as it has no titles to unfold.
+ */
+function SectionGroup({
+  group,
+  current,
+  className,
+}: {
+  group: string | undefined
+  current: ReturnType<typeof sectionOf>
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const menu = (
+    <SidebarMenu>
+      {sections
+        .filter((s) => s.group === group)
+        .map((s) => (
+          <SidebarMenuItem key={s.url}>
+            <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>
+              <Link to={s.url}>
+                {s.icon}
+                <span>{s.title}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
+    </SidebarMenu>
+  )
+  if (!group) {
+    return (
+      <SidebarGroup className={className}>
+        <SidebarGroupContent>{menu}</SidebarGroupContent>
+      </SidebarGroup>
+    )
+  }
+
+  return (
+    <Collapsible open={open || current?.group === group} onOpenChange={setOpen} className={className}>
+      <SidebarGroup>
+        <SidebarGroupLabel asChild>
+          <CollapsibleTrigger className="group/trigger w-full">
+            {group}
+            <ChevronRightIcon className="ml-auto transition-transform group-data-[state=open]/trigger:rotate-90" />
+          </CollapsibleTrigger>
+        </SidebarGroupLabel>
+        <CollapsibleContent forceMount className="data-[state=closed]:hidden group-data-[collapsible=icon]:block">
+          <SidebarGroupContent>{menu}</SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
   )
 }
