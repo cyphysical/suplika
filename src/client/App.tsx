@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { AssistantPanel } from '@/assistant/AssistantPanel'
+import { openPage } from '@/assistant/events'
 import { AssistantLauncher } from '@/assistant/AssistantLauncher'
 import { AppSidebar } from '@/components/app-sidebar'
 import { SiteHeader } from '@/components/site-header'
@@ -15,6 +16,7 @@ import { CitizensPage } from './pages/CitizensPage'
 import { ExecutorPage } from './pages/ExecutorPage'
 import { ExecutorsPage } from './pages/ExecutorsPage'
 import { QuestionsPage } from './pages/QuestionsPage'
+import { RequestPage } from './pages/RequestPage'
 
 /**
  * Pages without the assistant, by path prefix. It is on every other page; settings, once they exist, are meant to go
@@ -41,6 +43,13 @@ export function App() {
  */
 function Shell() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  // The assistant opens pages it prepared something on.
+  useEffect(() => {
+    const open = (e: Event) => void navigate((e as CustomEvent<string>).detail)
+    window.addEventListener(openPage, open)
+    return () => window.removeEventListener(openPage, open)
+  }, [navigate])
   // Whether the user keeps the assistant open, across visits.
   const [open, setOpenState] = useState(() => localStorage.getItem('suplika.assistant') !== 'closed')
   const setOpen = (o: boolean) => {
@@ -66,6 +75,7 @@ function Shell() {
           <Routes>
             <Route path="/" element={<AppealsPage />} />
             <Route path="/appeals/:id" element={<AppealPage />} />
+            <Route path="/appeals/:id/request" element={<RequestPage />} />
             <Route path="/citizens" element={<CitizensPage />} />
             <Route path="/citizens/:id" element={<CitizenPage />} />
             <Route path="/executors" element={<ExecutorsPage />} />

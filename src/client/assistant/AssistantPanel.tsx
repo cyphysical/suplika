@@ -1,7 +1,7 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
 import { CitizenApproval, ClassificationApproval, RegistrationApproval, ResolutionApproval } from '@/assistant/Approval'
-import { toolEvents } from '@/assistant/events'
+import { openPage, toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
@@ -49,8 +49,14 @@ function newChat(id?: string, messages?: UIMessage[]): Chat<UIMessage> {
       for (const p of message.parts) {
         if (!isToolUIPart(p) || p.state !== 'output-available') continue
         const event = toolEvents[getToolName(p)]
-        const appealId = (p.output as { appealId?: unknown } | undefined)?.appealId
-        if (event && typeof appealId === 'string') window.dispatchEvent(new CustomEvent(event, { detail: appealId }))
+        const output = p.output as { appealId?: unknown; path?: unknown } | undefined
+        if (event && typeof output?.appealId === 'string') {
+          window.dispatchEvent(new CustomEvent(event, { detail: output.appealId }))
+        }
+        // A tool that prepared something on a page, such as a request to a provider, opens it.
+        if (getToolName(p) === 'open_provider_request' && typeof output?.path === 'string') {
+          window.dispatchEvent(new CustomEvent(openPage, { detail: output.path }))
+        }
       }
     },
   })

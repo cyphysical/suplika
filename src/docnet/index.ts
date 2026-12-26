@@ -13,6 +13,7 @@ export {
   type Citizen,
   type CitizenAppeal,
   type Option,
+  type Provider,
   type CitizenAddress,
   type AppealQuery,
   type DocnetConfig,

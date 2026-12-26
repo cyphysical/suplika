@@ -4,12 +4,13 @@ import {
   FileImageIcon,
   FileTextIcon,
   Loader2Icon,
+  MailPlusIcon,
   RotateCcwIcon,
   SaveIcon,
   ScanTextIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
 import { IconButton } from '@/components/IconButton'
@@ -38,6 +39,7 @@ const repo = remult.repo(Appeal)
 /** One appeal: its metadata and its scan. */
 export function AppealPage() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
   // Incremented to load the appeal again after refreshing it from DocNet, here or through the assistant.
@@ -127,6 +129,12 @@ export function AppealPage() {
                   {appeal.state === 'NEW' && (
                     <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
                   )}
+                  <IconButton
+                    variant="outline"
+                    label="Підготувати запит до постачальника"
+                    icon={<MailPlusIcon />}
+                    onClick={() => void navigate(`/appeals/${appeal.id}/request`)}
+                  />
                   <RefreshButton
                     running={refreshing}
                     appealIds={[appeal.id]}

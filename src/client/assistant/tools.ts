@@ -9,6 +9,8 @@ export const plannedTools = {
   get_question_classifier: 'Показати групи питань і питання з DocNet',
   create_resolution_in_docnet: 'Створити проєкт резолюції в DocNet, після підтвердження',
   find_citizens_in_docnet: 'Знайти громадян у реєстрі DocNet за ПІБ',
+  find_providers: 'Знайти постачальника, якому писати запит',
+  open_provider_request: 'Відкрити проєкт запиту до постачальника',
   get_citizen_appeals_in_docnet: 'Показати звернення громадянина в DocNet і хто їх виконував',
   get_citizen_options: 'Показати категорії й соціальні стани громадян з DocNet',
   register_appeal_in_docnet: 'Зареєструвати звернення в DocNet, після підтвердження',

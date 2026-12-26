@@ -10,6 +10,9 @@ export const textRecognized = 'suplika:text-recognized'
  */
 export const appealChanged = 'suplika:appeal-changed'
 
+/** The window event the assistant sends to open a page; its detail is the page's path. */
+export const openPage = 'suplika:open-page'
+
 /** Which event each of the assistant's tools that change an appeal sends once it ran, by tool name. */
 export const toolEvents: Record<string, string> = {
   recognize_appeal_document: textRecognized,

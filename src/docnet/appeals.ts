@@ -146,6 +146,32 @@ export interface Option {
   name: string
 }
 
+/** An organization in DocNet's directory of correspondents, such as a provider the department sends requests to. */
+export interface Provider {
+  id: number
+  /** The short name, as a letter's addressee: «ПрАТ «Київстар»». */
+  name: string
+  fullName?: string
+  /** The code in ЄДРПОУ. */
+  edrpou?: string
+  address?: string
+}
+
+/** DocNet's document kind of the department's requests to providers, «Запит до операторів ЗВГ». */
+const providerRequestKind = '02out_zvg'
+
+const providerAttrs = ['ID', 'name', 'fullName', 'OKPOCode', 'addrText']
+
+function providerFrom(row: Row): Provider {
+  return {
+    id: idAttr(row, 'ID')!,
+    name: stringAttr(row, 'name') ?? stringAttr(row, 'fullName') ?? '',
+    fullName: stringAttr(row, 'fullName'),
+    edrpou: stringAttr(row, 'OKPOCode'),
+    address: stringAttr(row, 'addrText'),
+  }
+}
+
 export interface Resolution {
   id: number
   /** The appeal's DocNet ID. */
@@ -520,6 +546,54 @@ export class DocnetClient {
   }
 
   /** Reads DocNet's lists «Категорія» (cdn_personcategory) and «Соціальний стан» (cdn_personsocialstatus). */
+  /**
+   * Every organization the department has sent a request to, with how many requests: the providers it deals with
+   * (about 200, 2026-12-26). One read of all requests' addressees.
+   */
+  async listProviders(signal?: AbortSignal): Promise<{ provider: Provider; requests: number }[]> {
+    const [kind] = await this.#conn
+      .repository('doc_kind')
+      .attrs('ID')
+      .where('code', 'equal', providerRequestKind)
+      .select(signal)
+    if (kind === undefined) throw new Error(`docnet: no document kind ${providerRequestKind}`)
+    const addressees = await this.#conn
+      .repository('doc_addresses')
+      .attrs('correspID')
+      .where('docID.docKindID', 'equal', idAttr(kind, 'ID')!)
+      .limit(1_000_000)
+      .select(signal)
+    const counts = new Map<number, number>()
+    for (const a of addressees) {
+      const id = idAttr(a, 'correspID')
+      if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+
+    const ids = [...counts.keys()]
+    const providers: { provider: Provider; requests: number }[] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      const rows = await this.#conn
+        .repository('cdn_organization')
+        .attrs(...providerAttrs)
+        .where('ID', 'in', ids.slice(i, i + 500))
+        .select(signal)
+      for (const row of rows) {
+        const provider = providerFrom(row)
+        providers.push({ provider, requests: counts.get(provider.id) ?? 0 })
+      }
+    }
+    return providers
+  }
+
+  /** Organizations in DocNet's directory whose name contains text, or whose ЄДРПОУ code is text; at most limit. */
+  async searchProviders(text: string, limit: number, signal?: AbortSignal): Promise<Provider[]> {
+    const q = this.#conn.repository('cdn_organization').attrs(...providerAttrs)
+    const rows = /^\d{6,10}$/.test(text)
+      ? await q.where('OKPOCode', 'equal', text).limit(limit).select(signal)
+      : await q.where('name', 'like', text).limit(limit).select(signal)
+    return rows.map(providerFrom)
+  }
+
   async citizenOptions(signal?: AbortSignal): Promise<{ categories: Option[]; socialStatuses: Option[] }> {
     const read = async (entity: string) =>
       (await this.#conn.repository(entity).attrs('code', 'name').limit(1000).select(signal)).map((r) => ({

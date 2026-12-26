@@ -8,6 +8,7 @@
  * The server has no authentication and serves scans holding personal data, so listen on a loopback address only.
  */
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import pg from 'pg'
 import { SqlDatabase } from 'remult'
@@ -18,6 +19,7 @@ import { CitizensController } from '../shared/CitizensController.js'
 import { DocnetController } from '../shared/DocnetController.js'
 import { ExecutorsController } from '../shared/ExecutorsController.js'
 import { QuestionsController } from '../shared/QuestionsController.js'
+import { ProvidersController } from '../shared/ProvidersController.js'
 import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
 import { docnetFetch } from './docnetFetch.js'
@@ -37,6 +39,8 @@ import { Store } from './store.js'
 import { DocnetActions } from './docnetActions.js'
 import { DocnetLookups } from './docnetLookups.js'
 import { DocnetWriter } from '../docnet/docnetWriter.js'
+import { letterRoutes } from './letters.js'
+import { ProviderRequests } from './providerRequests.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
 
@@ -86,6 +90,13 @@ async function main(): Promise<void> {
       log,
     )
 
+  ProvidersController.api = new ProviderRequests(client, db, store, scans, log)
+  const require = createRequire(import.meta.url)
+  const fonts = {
+    regular: require.resolve('@expo-google-fonts/tinos/400Regular/Tinos_400Regular.ttf'),
+    bold: require.resolve('@expo-google-fonts/tinos/700Bold/Tinos_700Bold.ttf'),
+  }
+
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
@@ -96,10 +107,12 @@ async function main(): Promise<void> {
       ExecutorsController,
       QuestionsController,
       DocnetController,
+      ProvidersController,
     ],
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),
+      letterRoutes(fonts),
       assistantRoutes(s.assistant, store, assistantTools(db, texts, actions, new DocnetLookups(client, store)), log),
     ],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,

@@ -3,6 +3,8 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { Provider } from '../shared/Provider.js'
+import { ProvidersController } from '../shared/ProvidersController.js'
 import { Question, QuestionGroup } from '../shared/Question.js'
 import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/docnetWriter.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
@@ -266,6 +268,60 @@ export function assistantTools(
         } catch (err) {
           return { error: (err as Error).message }
         }
+      },
+    }),
+
+    find_providers: tool({
+      description:
+        'Знайти постачальника (оператора), якому писати запит щодо звернення: серед тих, кому відділ уже надсилав запити (requestCount — скільки), за частиною назви або кодом ЄДРПОУ, як у тексті звернення. Якщо там немає, шукає в довіднику організацій DocNet. Повертає providerId для open_provider_request. Запропонуй користувачеві найімовірнішого й поясни чому; схожі назви перевіряй за ЄДРПОУ.',
+      inputSchema: jsonSchema<{ text: string }>({
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'Частина назви (наприклад, «Київстар») або код ЄДРПОУ' },
+        },
+        required: ['text'],
+        additionalProperties: false,
+      }),
+      execute: async ({ text }) => {
+        const q = text.trim()
+        const known = await new Remult(db).repo(Provider).find({
+          where: /^\d{6,10}$/.test(q)
+            ? { edrpou: q }
+            : { $or: [{ name: { $contains: q } }, { fullName: { $contains: q } }] },
+          limit: 10,
+        })
+        const found = known.length
+          ? known.map((p) => ({ id: p.id, name: p.name, edrpou: p.edrpou, requestCount: p.requestCount }))
+          : await ProvidersController.search(q).catch((err: Error) => ({ error: err.message }))
+        if (!Array.isArray(found)) return found
+        return {
+          providers: found.map((p) => ({
+            providerId: p.id,
+            name: p.name,
+            edrpou: p.edrpou,
+            requestCount: p.requestCount,
+          })),
+          source: known.length ? 'ті, кому відділ надсилав запити' : 'довідник організацій DocNet',
+        }
+      },
+    }),
+
+    open_provider_request: tool({
+      description:
+        'Відкрити на сторінці проєкт запиту до постачальника щодо звернення: стандартний текст відділу, заповнений даними звернення, з цим постачальником як адресатом. Користувач читає й править його там, бачить PDF і може його завантажити. Нічого не записує.',
+      inputSchema: jsonSchema<{ id: string; providerId: string }>({
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'ID звернення в Супліці' },
+          providerId: { type: 'string', description: 'ID постачальника з find_providers' },
+        },
+        required: ['id', 'providerId'],
+        additionalProperties: false,
+      }),
+      execute: async ({ id, providerId }) => {
+        const provider = await new Remult(db).repo(Provider).findId(providerId)
+        if (!provider) return { error: 'Постачальника не знайдено: знайдіть його через find_providers' }
+        return { opened: true, path: `/appeals/${id}/request?provider=${providerId}`, addressee: provider.name }
       },
     }),
 
