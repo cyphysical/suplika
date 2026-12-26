@@ -1,10 +1,13 @@
 import { BackendMethod } from 'remult'
+import type { DraftInput, ResolutionDraft } from './ResolutionDraft.js'
 
 /** What the controller needs from the server. The server's Store implements it. */
 export interface AppealsApi {
   deleteAppeals(ids: string[]): Promise<number>
   assignCitizen(appealId: string, citizenId: string): Promise<void>
   assignExecutor(appealIds: string[], executorId: string | null): Promise<number>
+  saveResolutionDraft(appealId: string, input: DraftInput): Promise<ResolutionDraft>
+  deleteResolutionDraft(appealId: string): Promise<boolean>
 }
 
 /** Changes to the stored appeals. The methods run on the server, which sets AppealsController.store. */
@@ -49,5 +52,28 @@ export class AppealsController {
     }
 
     return AppealsController.store.assignExecutor(appealIds, executorId)
+  }
+
+  /**
+   * Writes the appeal's draft resolution, in Suplika only, for sending to DocNet later; its responsible executor becomes
+   * the appeal's assigned executor.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'appeals' })
+  static async saveResolutionDraft(appealId: string, input: DraftInput): Promise<ResolutionDraft> {
+    if (AppealsController.store === undefined) {
+      throw new Error('appeals: the server has not set AppealsController.store')
+    }
+
+    return AppealsController.store.saveResolutionDraft(appealId, input)
+  }
+
+  /** Deletes the appeal's draft resolution and the assignment it made. */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'appeals' })
+  static async deleteResolutionDraft(appealId: string): Promise<boolean> {
+    if (AppealsController.store === undefined) {
+      throw new Error('appeals: the server has not set AppealsController.store')
+    }
+
+    return AppealsController.store.deleteResolutionDraft(appealId)
   }
 }

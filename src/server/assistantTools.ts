@@ -3,7 +3,9 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { ResolutionDraft, resolutionRoles, type DraftExecutor } from '../shared/ResolutionDraft.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
+import { DraftError, type Store } from './store.js'
 
 /** The most rows one tool call returns, so a reply stays small enough for the model. */
 const maxRows = 50
@@ -57,15 +59,36 @@ function citizenView(c: Citizen) {
   }
 }
 
+function draftView(d: ResolutionDraft) {
+  return {
+    text: d.text,
+    executionTerm: d.executionTerm,
+    executors: d.executors,
+    updatedAt: d.updatedAt.toISOString(),
+    sentToDocNet: false,
+  }
+}
+
 function executorView(e: Executor) {
-  return { id: e.id, fullName: e.fullName, positions: e.positions, appealCount: e.appealCount }
+  return {
+    id: e.id,
+    fullName: e.fullName,
+    positions: e.positions,
+    appealCount: e.appealCount,
+    // The workload: appeals not yet closed whose current executor they are.
+    openAppealCount: e.openAppealCount,
+  }
 }
 
 /**
  * The assistant's tools: read-only queries over Suplika's database, run on the server, and, with texts, reading an
  * appeal's document. They change nothing; imports, assignments and deletions stay in the interface.
  */
-export function assistantTools(db: DataProvider, texts: AppealTexts | undefined): ToolSet {
+export function assistantTools(
+  db: DataProvider,
+  texts: AppealTexts | undefined,
+  drafts: Pick<Store, 'saveResolutionDraft' | 'deleteResolutionDraft'>,
+): ToolSet {
   const remult = new Remult(db)
   const appeals = remult.repo(Appeal)
   const citizens = remult.repo(Citizen)
@@ -130,8 +153,74 @@ export function assistantTools(db: DataProvider, texts: AppealTexts | undefined)
         if (!id && !regNumber) return { error: 'Потрібен id або regNumber' }
         const found = await appeals.find({ where: id ? { id } : { regNumber }, limit: 5 })
         if (found.length === 0) return { error: 'Звернення не знайдено' }
-        return { appeals: found.map(appealView) }
+        const written = await remult
+          .repo(ResolutionDraft)
+          .find({ where: { appealId: { $in: found.map((a) => a.id) } } })
+        return {
+          appeals: found.map((a) => {
+            const d = written.find((x) => x.appealId === a.id)
+            return { ...appealView(a), resolutionDraft: d ? draftView(d) : null }
+          }),
+        }
       },
+    }),
+
+    save_resolution_draft: tool({
+      description:
+        'Записати проєкт резолюції до звернення в Супліці, замість наявного проєкту. Лише в Супліці: у DocNet нічого не надсилається. Викликай, коли користувач просить розписати звернення, призначити виконавця чи змінити проєкт резолюції. Передавай увесь проєкт: текст, термін і всіх виконавців. Без тексту — «Прошу опрацювати встановленим порядком», без терміну — 14 календарних днів від сьогодні. Відповідальний — один; якщо не позначено, ним стає перший головний виконавець. ID виконавців бери з search_executors.',
+      inputSchema: jsonSchema<{ id: string; text?: string; executionTerm?: string; executors: DraftExecutor[] }>({
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'ID звернення в Супліці' },
+          text: { type: 'string', description: 'Текст резолюції' },
+          executionTerm: { type: 'string', description: 'Термін виконання, РРРР-ММ-ДД' },
+          executors: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              properties: {
+                executorId: { type: 'string', description: 'ID виконавця в Супліці' },
+                role: {
+                  type: 'string',
+                  enum: [...resolutionRoles],
+                  description: 'MAIN головний, COEXECUTOR співвиконавець, CONTROLLER контролер, INFO до відома',
+                },
+                responsible: { type: 'boolean', description: 'Відповідальний за виконання' },
+              },
+              required: ['executorId', 'role'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['id', 'executors'],
+        additionalProperties: false,
+      }),
+      execute: async ({ id, text, executionTerm, executors }) => {
+        try {
+          const d = await drafts.saveResolutionDraft(id, {
+            text,
+            executionTerm,
+            executors: executors.map((x) => ({ ...x, responsible: !!x.responsible })),
+          })
+          return { appealId: id, resolutionDraft: draftView(d), sentToDocNet: false }
+        } catch (err) {
+          if (err instanceof DraftError) return { error: err.message }
+          throw err
+        }
+      },
+    }),
+
+    delete_resolution_draft: tool({
+      description:
+        'Видалити проєкт резолюції звернення в Супліці разом із призначенням виконавця, яке він зробив. Лише на прохання користувача.',
+      inputSchema: jsonSchema<{ id: string }>({
+        type: 'object',
+        properties: { id: { type: 'string', description: 'ID звернення в Супліці' } },
+        required: ['id'],
+        additionalProperties: false,
+      }),
+      execute: async ({ id }) => ({ appealId: id, deleted: await drafts.deleteResolutionDraft(id) }),
     }),
 
     search_citizens: tool({

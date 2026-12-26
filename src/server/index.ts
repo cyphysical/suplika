@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),
-      assistantRoutes(s.assistant, store, assistantTools(db, texts), log),
+      assistantRoutes(s.assistant, store, assistantTools(db, texts, store), log),
     ],
     clientDir: fs.existsSync(path.join(clientDir, 'index.html')) ? clientDir : undefined,
   })

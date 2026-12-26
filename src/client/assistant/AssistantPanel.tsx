@@ -1,6 +1,6 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, type UIMessage } from 'ai'
-import { textRecognized } from '@/assistant/events'
+import { toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
@@ -34,8 +34,8 @@ const suggestions = [
  */
 let current = newChat()
 /**
- * A conversation with the server. When a reply recognized a document's text, it tells the page, so an open appeal shows
- * the new text (see textRecognized).
+ * A conversation with the server. When a reply changed an appeal, by recognizing its document or writing its draft
+ * resolution, it tells the page, so an open appeal shows the change (see toolEvents).
  */
 function newChat(id?: string, messages?: UIMessage[]): Chat<UIMessage> {
   return new Chat<UIMessage>({
@@ -44,10 +44,10 @@ function newChat(id?: string, messages?: UIMessage[]): Chat<UIMessage> {
     transport: assistantTransport,
     onFinish: ({ message }) => {
       for (const p of message.parts) {
-        if (!isToolUIPart(p) || getToolName(p) !== 'recognize_appeal_document' || p.state !== 'output-available')
-          continue
+        if (!isToolUIPart(p) || p.state !== 'output-available') continue
+        const event = toolEvents[getToolName(p)]
         const appealId = (p.output as { appealId?: unknown } | undefined)?.appealId
-        if (typeof appealId === 'string') window.dispatchEvent(new CustomEvent(textRecognized, { detail: appealId }))
+        if (event && typeof appealId === 'string') window.dispatchEvent(new CustomEvent(event, { detail: appealId }))
       }
     },
   })

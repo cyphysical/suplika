@@ -45,6 +45,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   assignment if there is one, else DocNet's executor; a dashed ring marks it as not yet in DocNet.
 - **Assigning picks from all executors** with each one's workload (appeals not closed) and, first, who executed the
   citizen's earlier appeals; on the appeal page or for selected rows of the list.
+- **Assigning an executor writes a draft resolution in Suplika,** one per appeal, shaped like DocNet's draft (state
+  NEW): text, term, executors with roles (main, co-executor, controller, for information), one responsible. Its
+  responsible person is the appeal's assigned executor. Written in a form on the appeal page or by the assistant;
+  quick assignment creates or updates it. Imports keep it.
+- **No resolution templates in Suplika for now:** the department's 15 templates are mostly per executor and only fill
+  in fields. Defaults are hard-coded from them: «Прошу опрацювати встановленим порядком», 14 calendar days; the
+  assistant can write other terms on request.
 - **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
   appeal's executor is DocNet's fact executor, else the one its resolution makes responsible.
 - **A resolution exists only with its appeal:** imported and refreshed with it, its whole tree replaced each time,
@@ -83,20 +90,21 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## AI
 
-- **Gemma by default for the assistant and OCR** (`gemma-4-26b-a4b-it`, 2026-12-24): open weights, so the same model
-  can later run inside the regulator's infrastructure; through Google's API in development, as fast as
-  `gemini-3.5-flash`. `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL` choose another.
-- **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, and a tool to
-  recognize a document on request; conversations persist.
+- **Gemini by default for the assistant and OCR** (`gemini-3.5-flash`), each set separately by
+  `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL`. Gemma (`gemma-4-26b-a4b-it`) works for both, as fast, and could
+  run inside the regulator's infrastructure, but Google's Tier 1 allows it 16,000 input tokens a minute (2026-12-26),
+  which a conversation with tool calls exceeds. To revisit.
+- **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
+  recognize a document on request, and tools to write or delete an appeal's draft resolution in Suplika (never in
+  DocNet); conversations persist.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
 
 ## Planned
 
 - **AI suggests the executor,** a person confirms it in the same picker.
-- **Send the assignment as a draft resolution** («Надіслати в DocNet», with a preview): the chosen person as
-  responsible, text and term from the topic's template; the head signs in DocNet. Needs a test write on a test appeal
-  first.
+- **Send the draft resolution to DocNet** («Надіслати в DocNet», with a preview); the head signs in DocNet. Needs a
+  test write on a test appeal first.
 - **Batch actions on the appeals list:** assign an executor, send drafts for the selected appeals.
 - **The import listing should also find appeals whose resolutions changed** in the period.
 - **A deadlines view** once tracking terms matters.

@@ -42,13 +42,21 @@ export function ExecutorPicker({
   appealIds,
   appeal,
   onAssigned,
+  onPick,
+  exclude = [],
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   appealIds: string[]
   /** Given when assigning one appeal. */
   appeal?: PickedAppeal
-  onAssigned: () => void
+  onAssigned?: () => void
+  /**
+   * Given to pick someone instead of assigning them, such as to add a person to a draft resolution: the picker then
+   * only hands the person over, and leaves out those in exclude.
+   */
+  onPick?: (executor: Executor) => void
+  exclude?: string[]
 }) {
   const [search, setSearch] = useState('')
   const [found, setFound] = useState<Executor[]>()
@@ -114,15 +122,21 @@ export function ExecutorPicker({
   }, [open, citizenId, appealId])
 
   const assign = async (executor: Executor | null) => {
+    if (onPick && executor) {
+      onPick(executor)
+      onOpenChange(false)
+      setSearch('')
+      return
+    }
     setBusy(true)
     try {
       const changed = await AppealsController.assignExecutor(appealIds, executor?.id ?? null)
       onOpenChange(false)
       setSearch('')
-      if (executor === null) toast.success('Призначення скасовано')
+      if (executor === null) toast.success('Проєкт резолюції видалено')
       else if (appealIds.length === 1) toast.success(`Призначено виконавця: ${executor.fullName}`)
       else toast.success(`Призначено виконавця ${executor.fullName}: змінено звернень ${changed} з ${appealIds.length}`)
-      onAssigned()
+      onAssigned?.()
     } catch (err) {
       toast.error(`Не вдалося призначити виконавця: ${errorText(err)}`)
     } finally {
@@ -131,7 +145,7 @@ export function ExecutorPicker({
   }
 
   const earlier = suggested && suggested.citizenId === citizenId ? suggested.people : []
-  const current = appeal?.assignedExecutorId ?? appeal?.executorId ?? null
+  const current = onPick ? null : (appeal?.assignedExecutorId ?? appeal?.executorId ?? null)
   const row = (e: Executor, note?: string) => (
     <li key={e.id}>
       <Button
@@ -165,10 +179,16 @@ export function ExecutorPicker({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {appealIds.length === 1 ? 'Призначити виконавця' : `Призначити виконавця: звернень ${appealIds.length}`}
+            {onPick
+              ? 'Додати виконавця до резолюції'
+              : appealIds.length === 1
+                ? 'Призначити виконавця'
+                : `Призначити виконавця: звернень ${appealIds.length}`}
           </DialogTitle>
           <DialogDescription>
-            Призначення зберігається лише в Супліці й позначається як ще не надіслане в DocNet.
+            {onPick
+              ? 'Навантаження — незакриті звернення, де людина вже виконавець.'
+              : 'Виконавець стає відповідальним у проєкті резолюції. Проєкт зберігається лише в Супліці й ще не надісланий у DocNet.'}
           </DialogDescription>
         </DialogHeader>
         <Input
@@ -186,7 +206,9 @@ export function ExecutorPicker({
                 Виконували попередні звернення громадянина
               </h3>
               <ul className="space-y-1">
-                {earlier.map(({ executor, appeals }) => row(executor, `звернень громадянина: ${appeals}`))}
+                {earlier
+                  .filter(({ executor }) => !exclude.includes(executor.id))
+                  .map(({ executor, appeals }) => row(executor, `звернень громадянина: ${appeals}`))}
               </ul>
             </section>
           )}
@@ -195,7 +217,7 @@ export function ExecutorPicker({
               <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">Усі виконавці</h3>
             )}
             <ul className="space-y-1">
-              {found?.map((e) => row(e))}
+              {found?.filter((e) => !exclude.includes(e.id)).map((e) => row(e))}
               {found?.length === 0 && (
                 <li className="py-4 text-center text-sm text-muted-foreground">
                   {search.trim() ? 'Нікого не знайдено.' : 'Виконавців ще немає. Імпортуйте їх з DocNet.'}
@@ -204,10 +226,10 @@ export function ExecutorPicker({
             </ul>
           </section>
         </div>
-        {appeal?.assignedExecutorId && (
+        {!onPick && appeal?.assignedExecutorId && (
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => void assign(null)}>
-              Скасувати призначення в Супліці
+              Видалити проєкт резолюції
             </Button>
           </DialogFooter>
         )}

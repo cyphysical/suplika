@@ -9,20 +9,20 @@ export interface Settings {
   port: number
   /** Appeals per DocNet request. */
   pageSize: number
-  /** The assistant's model, Google Gemini; undefined when no key is set, and the chat then answers with previews. */
+  /** The assistant's model, through Google's API; undefined when no key is set, and the chat then shows previews. */
   assistant: { apiKey: string; model: string } | undefined
   /** The model that reads scans' text, through Google's API for now; undefined when no key is set, and no OCR. */
   ocr: { apiKey: string; model: string } | undefined
 }
 
 /**
- * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set: Gemma, Google's open-weights model, through
- * Google's API with the same key. It can also run inside the regulator's infrastructure. On 2026-12-24 the
- * mixture-of-experts model answered with a tool call in 13 s and read a scan in 16 s, as fast as gemini-3.5-flash;
- * gemma-4-31b-it took three to five times as long.
+ * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set, both through Google's API with
+ * GEMINI_API_KEY. Gemini for now: Gemma (gemma-4-26b-a4b-it) works for both and is as fast, and as an open-weights
+ * model could run inside the regulator's infrastructure, but on the paid Tier 1 Google allows it only 16,000 input
+ * tokens a minute (2026-12-26), which a conversation with tool calls exceeds. Set either variable to use Gemma.
  */
-export const defaultOcrModel = 'gemma-4-26b-a4b-it'
-export const defaultAssistantModel = 'gemma-4-26b-a4b-it'
+export const defaultOcrModel = 'gemini-3.5-flash'
+export const defaultAssistantModel = 'gemini-3.5-flash'
 
 /** Reads the settings from env, or throws an error naming every missing or invalid one. */
 export function readSettings(env: Record<string, string | undefined>): Settings {

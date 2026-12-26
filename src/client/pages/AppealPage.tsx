@@ -7,6 +7,7 @@ import {
   RotateCcwIcon,
   SaveIcon,
   ScanTextIcon,
+  FilePenLineIcon,
   UserPenIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -27,7 +28,8 @@ import { formatDate, formatDateTime, formatDay, formatSize } from '@/format'
 import { stateName } from '@/states'
 import { errorText } from '@/errors'
 import { EntityLink } from '@/components/EntityLink'
-import { textRecognized } from '@/assistant/events'
+import { draftChanged, textRecognized } from '@/assistant/events'
+import { ResolutionDraftCard, ResolutionDraftDialog, useResolutionDraft } from '@/resolutionDraft'
 import { Appeal } from '../../shared/Appeal'
 import { AppealsController } from '../../shared/AppealsController'
 import type { Citizen } from '../../shared/Citizen'
@@ -44,8 +46,20 @@ export function AppealPage() {
   const [error, setError] = useState<string>()
   const [picking, setPicking] = useState(false)
   const [assigning, setAssigning] = useState(false)
-  // Incremented to load the appeal again after assigning a citizen or refreshing it from DocNet.
+  const [writing, setWriting] = useState(false)
+  // Incremented to load the appeal again after assigning a citizen or an executor, writing its draft resolution or
+  // refreshing it from DocNet.
   const [reloads, setReloads] = useState(0)
+  const resolution = useResolutionDraft(id, reloads)
+
+  // The assistant wrote or deleted this appeal's draft: show it.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === id) setReloads((n) => n + 1)
+    }
+    window.addEventListener(draftChanged, onChanged)
+    return () => window.removeEventListener(draftChanged, onChanged)
+  }, [id])
 
   const assign = async (citizen: Citizen) => {
     try {
@@ -227,8 +241,38 @@ export function AppealPage() {
               </CardContent>
             </Card>
             <section className="space-y-3">
-              <h2 className="font-semibold">Резолюції</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="font-semibold">Резолюції</h2>
+                {resolution.draft === null && (
+                  <IconButton
+                    variant="ghost"
+                    size="icon-sm"
+                    className="ml-auto"
+                    label="Написати резолюцію в Супліці"
+                    icon={<FilePenLineIcon />}
+                    onClick={() => setWriting(true)}
+                  />
+                )}
+              </div>
+              {resolution.draft && (
+                <ResolutionDraftCard
+                  draft={resolution.draft}
+                  names={resolution.names}
+                  onEdit={() => setWriting(true)}
+                  onDeleted={() => setReloads((n) => n + 1)}
+                />
+              )}
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
+              {resolution.draft !== undefined && (
+                <ResolutionDraftDialog
+                  open={writing}
+                  onOpenChange={setWriting}
+                  appeal={appeal}
+                  draft={resolution.draft}
+                  names={resolution.names}
+                  onSaved={() => setReloads((n) => n + 1)}
+                />
+              )}
             </section>
           </div>
         }
