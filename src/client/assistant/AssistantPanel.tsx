@@ -121,7 +121,6 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       <ResizeHandle width={width} onResize={setWidth} />
       <div className="flex h-(--header-height) shrink-0 items-center gap-2 border-b px-4">
         <BotIcon className="size-4 text-muted-foreground" />
-        <h2 className="text-base font-medium">Асистент</h2>
         <div className="ml-auto flex items-center gap-1">
           <IconButton
             variant="ghost"
