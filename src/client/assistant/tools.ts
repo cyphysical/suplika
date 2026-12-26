@@ -28,3 +28,34 @@ export const plannedTools = {
 } as const
 
 export type ToolName = keyof typeof plannedTools
+
+/** What a tool does, as a step the chat shows while it runs and in its list of steps: plain words, no tool names. */
+const stepLabels: Record<string, string> = {
+  get_current_page: 'Дивлюся відкриту сторінку',
+  appeal_totals: 'Рахую звернення',
+  search_appeals: 'Шукаю звернення',
+  get_appeal: 'Читаю звернення',
+  read_appeal_document: 'Читаю текст звернення',
+  recognize_appeal_document: 'Розпізнаю скан звернення',
+  search_citizens: 'Шукаю громадян',
+  get_citizen: 'Читаю дані громадянина',
+  get_citizen_options: 'Дивлюся категорії громадян у DocNet',
+  find_citizens_in_docnet: 'Шукаю громадянина в DocNet',
+  search_docnet_citizens: 'Шукаю громадянина в DocNet',
+  get_citizen_appeals_in_docnet: 'Дивлюся звернення громадянина в DocNet',
+  search_executors: 'Шукаю виконавців',
+  get_executor: 'Читаю дані виконавця',
+  get_question_classifier: 'Дивлюся класифікатор питань',
+  find_providers: 'Шукаю постачальника',
+  open_provider_request: 'Відкриваю запит до постачальника',
+  set_appeal_citizen_in_docnet: 'Вказую громадянина в DocNet',
+  set_appeal_classification_in_docnet: 'Змінюю класифікацію в DocNet',
+  register_appeal_in_docnet: 'Реєструю звернення в DocNet',
+  create_resolution_in_docnet: 'Створюю проєкт резолюції в DocNet',
+  create_provider_request_in_docnet: 'Створюю запит у DocNet',
+  list_docnet_appeals: 'Дивлюся звернення в DocNet',
+  import_appeals: 'Імпортую звернення з DocNet',
+}
+
+/** The step a tool call is, for the chat. */
+export const stepLabel = (name: string) => stepLabels[name] ?? 'Працюю з даними'

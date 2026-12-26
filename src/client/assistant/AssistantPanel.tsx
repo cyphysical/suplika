@@ -9,7 +9,7 @@ import {
 } from '@/assistant/Approval'
 import { openPage, toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
-import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
+import { ArrowUpIcon, BotIcon, ChevronRightIcon, LoaderIcon, SquareIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { errorText } from '@/errors'
@@ -25,7 +25,7 @@ import {
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
 import { assistantState, assistantTransport } from './assistantTransport'
-import { plannedTools, type ToolName } from './tools'
+import { plannedTools, stepLabel, type ToolName } from './tools'
 import { pageContext } from './pageContext'
 import { suggestionsFor } from './suggestions'
 import { useLocation } from 'react-router'
@@ -304,47 +304,113 @@ function ChatMessage({
     )
   }
 
+  // Tool calls in a row fold into one line of steps; a card asking for a decision, and text, stand on their own.
+  const blocks: ({ kind: 'steps'; steps: Step[] } | { kind: 'other'; node: ReactNode })[] = []
+  const addStep = (step: Step) => {
+    const last = blocks.at(-1)
+    if (last?.kind === 'steps') last.steps.push(step)
+    else blocks.push({ kind: 'steps', steps: [step] })
+  }
+  message.parts.forEach((p, i) => {
+    if (p.type === 'dynamic-tool') {
+      addStep({ name: p.toolName, input: p.input, state: p.state, preview: true })
+    } else if (isToolUIPart(p) && p.approval && approvalCards[getToolName(p)]) {
+      blocks.push({
+        kind: 'other',
+        node: (
+          <div key={i}>
+            {approvalCards[getToolName(p)]!({
+              input: p.input,
+              decided: p.state === 'approval-requested' ? undefined : p.approval.approved,
+              onDecide: (approved) => onDecide(p.approval!.id, approved),
+            })}
+          </div>
+        ),
+      })
+      if (p.state === 'output-available' || p.state === 'output-error') addStep(toolStep(p))
+    } else if (isToolUIPart(p)) {
+      addStep(toolStep(p))
+    } else if (p.type === 'text') {
+      blocks.push({ kind: 'other', node: <Text key={i} text={p.text} /> })
+    }
+  })
+
   return (
     <Message>
       <MessageContent>
-        {message.parts.map((p, i) => {
-          if (p.type === 'dynamic-tool')
-            return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} preview />
-          if (isToolUIPart(p) && p.approval && approvalCards[getToolName(p)])
-            return (
-              <div key={i} className="space-y-2">
-                {approvalCards[getToolName(p)]!({
-                  input: p.input,
-                  decided: p.state === 'approval-requested' ? undefined : p.approval.approved,
-                  onDecide: (approved) => onDecide(p.approval!.id, approved),
-                })}
-                {(p.state === 'output-available' || p.state === 'output-error') && (
-                  <ToolCall
-                    name={getToolName(p)}
-                    input={p.input}
-                    state={p.state}
-                    output={p.state === 'output-available' ? p.output : undefined}
-                    errorText={p.state === 'output-error' ? p.errorText : undefined}
-                  />
-                )}
-              </div>
-            )
-          if (isToolUIPart(p))
-            return (
-              <ToolCall
-                key={i}
-                name={getToolName(p)}
-                input={p.input}
-                state={p.state}
-                output={p.state === 'output-available' ? p.output : undefined}
-                errorText={p.state === 'output-error' ? p.errorText : undefined}
-              />
-            )
-          if (p.type === 'text') return <Text key={i} text={p.text} />
-          return null
-        })}
+        {blocks.map((b, i) => (b.kind === 'steps' ? <Steps key={`steps-${i}`} steps={b.steps} /> : b.node))}
       </MessageContent>
     </Message>
+  )
+}
+
+/** One tool call, as the chat lists it. */
+interface Step {
+  name: string
+  input: unknown
+  state: string
+  output?: unknown
+  errorText?: string
+  /** A call only guessed by the preview, shown when no model is connected; it never ran. */
+  preview?: boolean
+}
+
+function toolStep(p: Parameters<typeof getToolName>[0]): Step {
+  return {
+    name: getToolName(p),
+    input: p.input,
+    state: p.state,
+    output: p.state === 'output-available' ? p.output : undefined,
+    errorText: p.state === 'output-error' ? p.errorText : undefined,
+  }
+}
+
+const running = (s: Step) => !s.preview && (s.state === 'input-streaming' || s.state === 'input-available')
+
+/** «1 крок», «3 кроки», «5 кроків». */
+function stepCount(n: number): string {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? 'крок'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'кроки'
+        : 'кроків'
+  return `${n} ${word}`
+}
+
+/**
+ * Tool calls in a row, folded into one quiet line, as Claude shows its own: what the assistant is doing while it
+ * works, then how many steps it took. Open, it lists them in plain words; each opens on the developer's details.
+ */
+function Steps({ steps }: { steps: Step[] }) {
+  const current = steps.find(running)
+  const failed = steps.filter((s) => s.state === 'output-error').length
+  const summary = current
+    ? `${stepLabel(current.name)}…`
+    : steps.length === 1
+      ? stepLabel(steps[0]!.name)
+      : stepCount(steps.length)
+  return (
+    <details className="group text-xs text-muted-foreground">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-0.5 hover:text-foreground">
+        {current ? (
+          <LoaderIcon className="size-3.5 animate-spin" />
+        ) : (
+          <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />
+        )}
+        <span>{summary}</span>
+        {failed > 0 && <span className="text-destructive">· помилок: {failed}</span>}
+      </summary>
+      <ul className="mt-1 ml-1.5 space-y-1 border-l pl-3">
+        {steps.map((s, i) => (
+          <li key={i}>
+            <ToolCall {...s} />
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -381,14 +447,16 @@ function ToolCall({
               : 'виконано'
             : 'виклик…'
   return (
-    <details className="rounded-lg border text-xs">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
-        <WrenchIcon className="size-3.5 text-muted-foreground" />
-        <span className="font-mono">{name}</span>
-        <span className="ml-auto text-muted-foreground">{status}</span>
+    <details className="group/step">
+      <summary className="flex cursor-pointer list-none items-center gap-2 hover:text-foreground">
+        <span>{stepLabel(name)}</span>
+        <span className={state === 'output-error' ? 'text-destructive' : 'opacity-70'}>· {status}</span>
       </summary>
-      <div className="space-y-2 border-t px-3 py-2">
-        {description && <p className="text-muted-foreground">{description}</p>}
+      <div className="mt-1 space-y-2 text-foreground">
+        <p className="text-muted-foreground">
+          <span className="font-mono">{name}</span>
+          {description && <> — {description}</>}
+        </p>
         <pre className="overflow-x-auto rounded bg-muted p-2">{JSON.stringify(input, null, 2)}</pre>
         {output !== undefined && (
           <pre className="max-h-60 overflow-auto rounded bg-muted p-2">{JSON.stringify(output, null, 2)}</pre>
