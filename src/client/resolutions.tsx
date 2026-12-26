@@ -12,17 +12,19 @@ import { errorText } from '@/errors'
 import { formatDate, formatDateTime, formatDay } from '@/format'
 import type { Appeal } from '../shared/Appeal'
 import { Executor } from '../shared/Executor'
+import { stateName } from '@/states'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { Resolution, ResolutionExecutor } from '../shared/Resolution'
 
-/** A resolution's state in DocNet, in the department's words; unknown codes show as they are. */
+/** A resolution's state in DocNet, in the department's words; others by DocNet's own names for them. */
 const resolutionStates: Record<string, string> = {
   NEW: 'Проєкт',
   SIGNED: 'Підписано',
   CLOSED: 'Закрито',
+  CANCELED: 'Скасовано',
 }
 
-export const resolutionStateName = (state: string) => resolutionStates[state] ?? state
+export const resolutionStateName = (state: string) => resolutionStates[state] ?? stateName(state)
 
 /** An executor's state in DocNet. */
 const executorStates: Record<string, string> = {
@@ -30,6 +32,7 @@ const executorStates: Record<string, string> = {
   ONEXECUTION: 'Виконує',
   EXECUTED: 'Виконано',
   DELEGATED: 'Доручено іншим',
+  CANCELED: 'Скасовано',
 }
 
 /** An executor's role; the one answering for the resolution is «Відповідальний» whatever their role. */
@@ -122,7 +125,7 @@ function ResolutionCard({ resolution: r, tree }: { resolution: Resolution; tree:
                     {x.state && (
                       <span className="text-muted-foreground">
                         {' · '}
-                        {executorStates[x.state] ?? x.state}
+                        {executorStates[x.state] ?? stateName(x.state)}
                         {x.executedAt && x.state === 'EXECUTED' ? ` ${formatDate(x.executedAt)}` : ''}
                       </span>
                     )}

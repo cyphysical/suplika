@@ -9,6 +9,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { errorText } from '@/errors'
 import { formatDate } from '@/format'
+import { stateName } from '@/states'
 import { Request } from '../shared/Request'
 import { RequestDraft } from '../shared/RequestDraft'
 
@@ -124,7 +125,7 @@ export function RequestsTable({ appealId, reloads = 0 }: { appealId: string; rel
                   <TableCell className="whitespace-nowrap">{r.regNumber ?? r.draftNumber ?? '—'}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(r.regDate ?? r.createdAt)}</TableCell>
                   <TableCell className="whitespace-normal">{r.addressee ?? '—'}</TableCell>
-                  <TableCell>{requestStates[r.state] ?? r.state}</TableCell>
+                  <TableCell>{requestStates[r.state] ?? stateName(r.state)}</TableCell>
                   <TableCell>{r.deliveryWay ?? '—'}</TableCell>
                   <TableCell>
                     {r.hasLetter && (
