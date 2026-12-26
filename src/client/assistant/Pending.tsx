@@ -46,6 +46,7 @@ const toolPhrases: Record<string, string> = {
   search_citizens: 'Шукаю громадян',
   get_citizen: 'Відкриваю картку громадянина',
   search_executors: 'Шукаю виконавців',
+  get_question_classifier: 'Гортаю класифікатор питань',
   get_executor: 'Відкриваю картку виконавця',
   appeal_totals: 'Рахую звернення',
   read_appeal_document: 'Читаю документ',

@@ -1,3 +1,4 @@
+import { Question, QuestionGroup } from '../shared/Question.js'
 import { Remult, type ClassType, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
@@ -12,6 +13,8 @@ import { StoredFile } from './StoredFile.js'
 
 /** The entities whose tables the store needs. */
 export const entities = [
+  QuestionGroup,
+  Question,
   Appeal,
   Citizen,
   Executor,

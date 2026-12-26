@@ -59,6 +59,15 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **No resolution templates in Suplika for now:** the department's 15 templates are mostly per executor and only fill
   in fields. Defaults are hard-coded from them: «Прошу опрацювати встановленим порядком», 14 calendar days; the
   assistant writes other values on request.
+- **DocNet's classifier of appeals' questions is copied into Suplika whole** (2026-12-26): groups (`doc_themegroup`) and
+  the questions DocNet offers for appeals (`doc_theme`), each question's subtopics kept as DocNet's text, one per line.
+  It is small (30 groups, 49 questions), so one refresh reads it all and makes Suplika's copy equal DocNet's. Appeals'
+  own classification is not imported yet.
+- **An entry DocNet deleted is removed from Suplika's copy on the next refresh,** while nothing in Suplika refers to
+  it. DocNet deletes softly (`mi_deleteDate`) and hides deleted entries: 40 groups of an earlier edition were deleted in
+  2018 and replaced under the same codes. Retired questions were instead kept with «-» before the code. A refresh that
+  gets an empty list changes nothing, since DocNet answers an empty list when access is lost. Once appeals refer to
+  questions, deleted entries are to be kept and marked instead, so older appeals still show theirs.
 - **Workload is an executor's stored appeals not yet closed,** for the assistant to weigh with who executed the
   citizen's earlier appeals.
 - **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
@@ -96,6 +105,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
+- **«Групи питань та питання» under administration:** one table, each group a row with its questions under it, since
+  a question belongs to one group; read-only, with one «Оновити з DocNet» button. Named explicitly for now; when other
+  lists from DocNet arrive, they get one generic menu item, not a menu item each.
 
 ## AI
 
@@ -105,7 +117,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   which a conversation with tool calls exceeds. To revisit.
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
   recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
-  (the AI SDK's `needsApproval`); conversations persist. The tools are to move into the MCP server.
+  (the AI SDK's `needsApproval`), and `get_question_classifier`, to suggest an appeal's group, question and subtopic
+  from its text; conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
 
@@ -115,6 +128,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   Suplika included.
 - **Batch resolutions from the chat:** several appeals in one confirmation.
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
+- **Classification:** import each appeal's group, question and «Короткий зміст» to show them and to measure the
+  assistant's suggestions against the department's labels (all 16,201 appeals on the test server are classified);
+  then write the classification to DocNet on confirmation.
 - **The import listing should also find appeals whose resolutions changed** in the period.
 - **A deadlines view** once tracking terms matters.
 - **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate

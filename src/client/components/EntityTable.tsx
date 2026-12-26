@@ -52,9 +52,10 @@ export interface EntityTableProps<T extends RowData> {
   onRowClick?: (row: T) => void
   /** Shown in place of the rows when there are none. */
   empty: ReactNode
-  deletion: EntityDeletion
+  /** How to delete rows; without it rows cannot be selected, as for lists that only mirror DocNet. */
+  deletion?: EntityDeletion
   /** Called after rows are deleted, to load the data again. */
-  onDeleted: () => void
+  onDeleted?: () => void
   search?: SearchInputProps
   /** Which columns show; with onColumnVisibilityChange, the toolbar gets the column chooser. */
   columnVisibility?: ColumnVisibilityState
@@ -88,7 +89,10 @@ export function EntityTable<T extends RowData>({
   error,
   footer,
 }: EntityTableProps<T>) {
-  const allColumns = useMemo(() => [selectionColumn(rowLabel), ...columns], [rowLabel, columns])
+  const allColumns = useMemo(
+    () => (deletion ? [selectionColumn(rowLabel), ...columns] : columns),
+    [deletion, rowLabel, columns],
+  )
   const columnChoices = useMemo(
     () =>
       columns.flatMap((c) => {
@@ -111,11 +115,12 @@ export function EntityTable<T extends RowData>({
   const [deleting, setDeleting] = useState(false)
 
   const deleteSelected = async () => {
+    if (deletion === undefined) return
     setDeleting(true)
     try {
       const deleted = await deletion.remove(selected)
       toast.success(`${deletion.deleted}: ${deleted}`)
-      onDeleted()
+      onDeleted?.()
     } catch (err) {
       toast.error(`Не вдалося видалити: ${errorText(err)}`)
     } finally {
@@ -138,7 +143,7 @@ export function EntityTable<T extends RowData>({
               onChange={onColumnVisibilityChange}
             />
           )}
-          {selected.length > 0 && (
+          {deletion && selected.length > 0 && (
             <IconButton
               variant="outline"
               label={`Видалити ${deletion.selected} із Супліки (${selected.length})`}
@@ -172,9 +177,9 @@ export function EntityTable<T extends RowData>({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Видалити {deletion.selected} ({selected.length})?
+              Видалити {deletion?.selected} ({selected.length})?
             </AlertDialogTitle>
-            <AlertDialogDescription>{deletion.description}</AlertDialogDescription>
+            <AlertDialogDescription>{deletion?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Скасувати</AlertDialogCancel>

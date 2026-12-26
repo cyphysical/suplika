@@ -16,11 +16,13 @@ import { DocnetClient } from '../docnet/index.js'
 import { AppealsController } from '../shared/AppealsController.js'
 import { CitizensController } from '../shared/CitizensController.js'
 import { ExecutorsController } from '../shared/ExecutorsController.js'
+import { QuestionsController } from '../shared/QuestionsController.js'
 import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
 import { docnetFetch } from './docnetFetch.js'
 import { CitizenImporter } from './citizenImporter.js'
 import { ExecutorImporter } from './executorImporter.js'
+import { QuestionImporter } from './questionImporter.js'
 import { Importer } from './importer.js'
 import { scanRoutes } from './scanRoute.js'
 import { assistantRoutes } from './assistant.js'
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
   ExecutorsController.importer = new ExecutorImporter(client, store, { log })
   CitizensController.store = store
   ExecutorsController.store = store
+  QuestionsController.importer = new QuestionImporter(client, db, { log })
   const importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   ImportController.importer = importer
   // Writes to DocNet happen only on a person's confirmation in the chat, and only when SUPLIKA_DOCNET_WRITES allows.
@@ -88,7 +91,7 @@ async function main(): Promise<void> {
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
-    controllers: [ImportController, AppealsController, CitizensController, ExecutorsController],
+    controllers: [ImportController, AppealsController, CitizensController, ExecutorsController, QuestionsController],
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),

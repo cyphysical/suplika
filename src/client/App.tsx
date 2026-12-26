@@ -14,6 +14,7 @@ import { CitizenPage } from './pages/CitizenPage'
 import { CitizensPage } from './pages/CitizensPage'
 import { ExecutorPage } from './pages/ExecutorPage'
 import { ExecutorsPage } from './pages/ExecutorsPage'
+import { QuestionsPage } from './pages/QuestionsPage'
 
 /**
  * Pages without the assistant, by path prefix. It is on every other page; settings, once they exist, are meant to go
@@ -69,6 +70,7 @@ function Shell() {
             <Route path="/citizens/:id" element={<CitizenPage />} />
             <Route path="/executors" element={<ExecutorsPage />} />
             <Route path="/executors/:id" element={<ExecutorPage />} />
+            <Route path="/questions" element={<QuestionsPage />} />
             <Route path="*" element={<p>Сторінку не знайдено.</p>} />
           </Routes>
         </main>

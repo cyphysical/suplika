@@ -1,4 +1,4 @@
-import { FileTextIcon, UserCogIcon, UsersIcon } from 'lucide-react'
+import { FileTextIcon, TagsIcon, UserCogIcon, UsersIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -21,6 +21,13 @@ export const sections = [
   { title: 'Звернення', url: '/', icon: <FileTextIcon />, paths: ['/', '/appeals'] },
   { title: 'Громадяни', url: '/citizens', icon: <UsersIcon />, paths: ['/citizens'] },
   { title: 'Виконавці', url: '/executors', icon: <UserCogIcon />, paths: ['/executors'], group: 'Адміністрування' },
+  {
+    title: 'Групи питань та питання',
+    url: '/questions',
+    icon: <TagsIcon />,
+    paths: ['/questions'],
+    group: 'Адміністрування',
+  },
 ]
 
 /** The sidebar's groups in order: the main sections without a title at the top, then the titled ones at the bottom. */

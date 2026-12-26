@@ -89,6 +89,30 @@ export interface Executor {
  * A resolution on an appeal (doc_resolution): the head's, which assigns the appeal, or an executor's, which passes
  * their part on to others. Every resolution belongs to one appeal.
  */
+/**
+ * A group of questions (doc_themegroup), the top level of the classifier of citizens' appeals that DocNet asks for when
+ * an appeal is registered («Група питань»).
+ */
+export interface QuestionGroup {
+  id: number
+  code: string
+  name: string
+}
+
+/**
+ * A question (doc_theme) within a group, the classifier's second level («Питання»). DocNet keeps the question's
+ * subtopics, the third level, as text in it, one per line; the chosen subtopic goes into the appeal's «Короткий зміст».
+ */
+export interface Question {
+  id: number
+  code: string
+  name: string
+  /** DocNet's ID of the question's group, if it has one. */
+  groupId?: number
+  /** The subtopics as DocNet holds them, if any. */
+  subtopics?: string
+}
+
 export interface Resolution {
   id: number
   /** The appeal's DocNet ID. */
@@ -400,6 +424,35 @@ export class DocnetClient {
   }
 
   /** Returns every staff member who holds a position (has an assignment, org_employeeonstaff), with their positions. */
+  /** Reads the classifier of appeals' questions: all its groups, and the questions DocNet offers for appeals. */
+  async listQuestions(signal?: AbortSignal): Promise<{ groups: QuestionGroup[]; questions: Question[] }> {
+    const [groups, questions] = await Promise.all([
+      this.#conn.repository('doc_themegroup').attrs('ID', 'code', 'name').limit(10_000).select(signal),
+      this.#conn
+        .repository('doc_theme')
+        .attrs('ID', 'code', 'name', 'themeGroupID', 'shortText')
+        // A question names the document types it applies to; appeals' questions name doc_appldoc.
+        .where('entity', 'like', 'doc_appldoc')
+        .limit(10_000)
+        .select(signal),
+    ])
+
+    return {
+      groups: groups.map((g) => ({
+        id: idAttr(g, 'ID')!,
+        code: stringAttr(g, 'code') ?? '',
+        name: stringAttr(g, 'name') ?? '',
+      })),
+      questions: questions.map((q) => ({
+        id: idAttr(q, 'ID')!,
+        code: stringAttr(q, 'code') ?? '',
+        name: stringAttr(q, 'name') ?? '',
+        groupId: idAttr(q, 'themeGroupID'),
+        subtopics: stringAttr(q, 'shortText'),
+      })),
+    }
+  }
+
   async listExecutors(signal?: AbortSignal): Promise<Executor[]> {
     const assigned = await this.#conn
       .repository('org_employeeonstaff')

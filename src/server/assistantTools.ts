@@ -3,6 +3,7 @@ import { Remult, type DataProvider, type EntityFilter } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
+import { Question, QuestionGroup } from '../shared/Question.js'
 import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/resolutionWriter.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
 import type { DocnetActions } from './docnetActions.js'
@@ -99,6 +100,8 @@ export function assistantTools(
   const appeals = remult.repo(Appeal)
   const citizens = remult.repo(Citizen)
   const executors = remult.repo(Executor)
+  const questionGroups = remult.repo(QuestionGroup)
+  const questions = remult.repo(Question)
 
   return {
     search_appeals: tool({
@@ -217,6 +220,46 @@ export function assistantTools(
         if (!c) return { error: 'Громадянина не знайдено' }
         const own = await appeals.find({ where: { citizenId: id }, limit: maxRows })
         return { citizen: citizenView(c), appeals: own.map(appealView) }
+      },
+    }),
+
+    get_question_classifier: tool({
+      description:
+        'Показати класифікатор питань звернень із DocNet: групи питань («Група питань») і питання («Питання»), ' +
+        'як їх вибирають під час реєстрації звернення. Без groupCode: усі групи з їхніми питаннями. З groupCode: ' +
+        'питання цієї групи разом із підпитаннями; підпитання, з якого має починатися «Короткий зміст», ' +
+        'записане як «МЗ_0301_3_01_Назва». Питання з кодом, що починається з «-», належать до старої редакції; ' +
+        'не пропонуй їх. Щоб запропонувати класифікацію звернення, прочитай його текст і назви групу, питання й ' +
+        'підпитання з кодами та коротко поясни чому.',
+      inputSchema: jsonSchema<{ groupCode?: string }>({
+        type: 'object',
+        properties: { groupCode: { type: 'string', description: 'Код групи питань, наприклад «030»' } },
+        additionalProperties: false,
+      }),
+      execute: async ({ groupCode }) => {
+        const groups = await questionGroups.find(groupCode ? { where: { code: groupCode } } : {})
+        if (groups.length === 0) {
+          return groupCode
+            ? { error: `Групи питань з кодом ${groupCode} немає.` }
+            : {
+                error:
+                  'Класифікатора в Супліці ще немає: його треба оновити з DocNet на сторінці «Групи питань та питання».',
+              }
+        }
+        const found = await questions.find({ where: { groupId: { $in: groups.map((g) => g.id) } } })
+        return {
+          groups: groups.map((g) => ({
+            code: g.code,
+            name: g.name,
+            questions: found
+              .filter((q) => q.groupId === g.id)
+              .map((q) => ({
+                code: q.code,
+                name: q.name,
+                ...(groupCode ? { subtopics: q.subtopics ? q.subtopics.split('\n') : [] } : {}),
+              })),
+          })),
+        }
       },
     }),
 

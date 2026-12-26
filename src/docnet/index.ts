@@ -15,6 +15,8 @@ export {
   type AppealQuery,
   type DocnetConfig,
   type Executor,
+  type Question,
+  type QuestionGroup,
   type Resolution,
   type ResolutionExecutor,
 } from './appeals.js'
