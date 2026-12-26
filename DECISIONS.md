@@ -188,8 +188,19 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
 - **Measure the assistant's classification** against the department's labels: all 16,201 appeals on the test server
   are classified.
-- **Find what changed in DocNet without opening it:** a periodic check for appeals and resolutions modified since the
-  last check, so filters, counts, workload and the assistant's searches over appeals nobody opened stay current.
+- **A periodic check for changes in DocNet, deferred (2026-12-26).** Refreshing on open keeps only what someone looks
+  at current; filters, counts, workload and the assistant's searches use the copy of appeals nobody opened. Direction:
+	- **A server job every few minutes,** not the browser, so it runs once for everyone and whether or not a page is
+	  open; its interval a setting, as production's DocNet may be slower than the test server.
+	- **What changed since where the last check reached,** by DocNet's clock, kept in `sync_marks` like the fetch of
+	  new appeals, with the same overlap: appeals by their modification time, and resolutions by theirs, as a
+	  resolution change does not change its appeal's.
+	- **Only appeals Suplika already holds** are refreshed; new ones stay the fetch of new appeals, or the job does
+	  both in one pass.
+	- **Pages learn of a change** by reloading what they show when the job reports it (or on their next refresh);
+	  how, polling or a server push, is open.
+	- **Open:** whether DocNet lists resolutions by modification time cheaply enough, and appeals that leave the
+	  department's view (moved, or access withdrawn), which no modification query shows.
 - **A deadlines view** once tracking terms matters.
 - **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate
   (no passwords through Suplika); DocNet stays the source of truth for people and roles, which Suplika copies and maps
