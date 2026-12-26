@@ -44,12 +44,9 @@ export function AppealPage() {
   const [error, setError] = useState<string>()
   // Incremented to load the appeal again after refreshing it from DocNet, here or through the assistant.
   const [reloads, setReloads] = useState(0)
-  // The side's tab; a request being drafted (?request=new, as the assistant opens it) shows the requests.
+  // The side's tab: «Загальне», or the one the address names (?tab=requests, as the request page returns to).
   const [params] = useSearchParams()
-  const drafting = params.get('request') === 'new'
-  const [tab, setTab] = useState('general')
-  // Adjusted while rendering, as React advises for state that follows the address; it stays after the dialog closes.
-  if (drafting && tab !== 'requests') setTab('requests')
+  const [tab, setTab] = useState(() => params.get('tab') ?? 'general')
 
   // The assistant changed this appeal in DocNet and Suplika read it back: show it.
   useEffect(() => {
@@ -220,12 +217,7 @@ export function AppealPage() {
               <ResolutionTree appealId={appeal.id} reloads={reloads} />
             </TabsContent>
             <TabsContent value="requests">
-              <RequestsTable
-                appealId={appeal.id}
-                regNumber={appeal.regNumber}
-                reloads={reloads}
-                onCreated={() => setReloads((n) => n + 1)}
-              />
+              <RequestsTable appealId={appeal.id} reloads={reloads} />
             </TabsContent>
           </Tabs>
         }

@@ -113,7 +113,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   changing it; their letters are fetched from DocNet when opened, not stored.
 - **Providers are a copy of DocNet's organizations the department has sent requests to** (2026-12-26): 197 organizations
   received the 12,442 addressees of all «Запит до операторів ЗВГ» (kind `02out_zvg`), the top four 10,655, so Suplika
-  holds them with their request counts (one read of about 3 seconds), refreshed when the request dialog opens, and lists
+  holds them with their request counts (one read of about 3 seconds), refreshed when the request page opens, and lists
   the most written-to first. Any other comes from DocNet's directory (`cdn_organization`, 12,144 entries) by name or
   ЄДРПОУ and is stored when found. DocNet holds no contacts for them: a request goes out through СЕВ ОВВ to the
   organization chosen as addressee (93% of requests), otherwise by post.
@@ -154,33 +154,36 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   arrow.
 - **One DocNet button on a table of appeals:** with nothing selected it fetches new appeals; with rows selected it
   refreshes them from DocNet. It turns while the page refreshes what it shows.
-- **Appeal page:** the document on the left (scan, text or both side by side) and the appeal on the right, with a
-  handle between them to share the width, remembered across visits. The appeal is in tabs (2026-12-26): «Загальне»
-  (the details), «Резолюції», «Запити», so each has the column's height instead of being stacked; drafting a request
-  shows «Запити». The tabs and the appeal's actions (refresh from DocNet, register) are one row, level with the
-  document's view toggle. Scan and text shown together are always side by side, never one under the other, which
-  defeats comparing them: the document side is then at least 760 px wide and the appeal's column gives way.
+- **Appeal page:** the document on the left (scan, text or both side by side) and the appeal on the right, with a handle
+  between them to share the width, remembered across visits. The appeal is in tabs (2026-12-26): «Загальне» (the
+  details), «Резолюції», «Запити», so each has the column's height instead of being stacked; the address can name the
+  tab (`?tab=requests`, where the request page returns). The tabs and the appeal's actions (refresh from DocNet,
+  register) are one row, level with the document's view toggle. Scan and text shown together are always side by side,
+  never one under the other, which defeats comparing them: the document side is then at least 760 px wide and the
+  appeal's column gives way.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
 - **An appeal's requests are a table in its «Запити» tab** (2026-12-26), since there may be several: number
   (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит» opens the request
-  dialog.
-- **A request to a provider is drafted in a dialog over its appeal** (2026-12-26; first a page of its own), nearly the
-  size of the screen and open while the address says `?request=new`, so the assistant and its card can open it: the
-  department's standard letter filled from the appeal (citizen, incoming number and date, reply within 14 days of
-  drafting, the scan's sheets as the attachment, the executor), editable part by part beside its PDF, with the provider
-  picked from the most written-to or found in DocNet. The letter lives in the dialog until it is downloaded or created
-  in DocNet; closing the dialog drops it, and nothing is stored. Its text is the template of the department's requests
-  (two sent requests read, 2026-12-26): the same in every request but for those fields, so the model picks the provider
-  and opens the letter rather than writing it.
-- **«Створити в DocNet» in the request dialog creates the request as executors do now** (2026-12-26): an unsigned
-  outgoing document (state NEW) of kind `02out_zvg`, the year's journal as the latest request's, linked to the appeal
+  page.
+- **A request to a provider is drafted on a page of its own per appeal** (2026-12-26; a dialog over the appeal for a
+  while, but a modal dialog covers and locks the assistant, which should stay usable beside the work): the department's
+  standard letter filled from the appeal (citizen, incoming number and date, reply within 14 days of drafting, the
+  scan's sheets as the attachment, the executor), editable part by part beside its PDF, with the provider in one select
+  field with search (a request has one addressee), over the most written-to first, by name or ЄДРПОУ, with DocNet's
+  directory searched from the same list. The letter lives in the page until it is downloaded or created in DocNet;
+  leaving the page drops it, and nothing is stored. Once created, the page returns to the appeal's «Запити» tab
+  (`?tab=requests`). Its text is the template of the department's requests (two sent requests read, 2026-12-26): the
+  same in every request but for those fields, so the model picks the provider and opens the letter rather than writing
+  it.
+- **«Створити в DocNet» on the request page creates the request as executors do now** (2026-12-26): an unsigned outgoing
+  document (state NEW) of kind `02out_zvg`, the year's journal as the latest request's, linked to the appeal
   (`toDocumentID`), made by the appeal's executor's post and department, the note «запит <номер>», the letter as its
-  file (uploaded with `setDocument`, rendered on the server from the dialog's letter), and the provider as addressee,
-  sent the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor
-  sends it for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends it.
-  A planned write: it refuses if the appeal's state or its outgoing documents changed since the dialog opened.
+  file (uploaded with `setDocument`, rendered on the server from the page's letter), and the provider as addressee, sent
+  the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor sends it
+  for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends it. A
+  planned write: it refuses if the appeal's state or its outgoing documents changed since the page opened.
 - **Letters are rendered as PDF on Suplika's server,** with pdfkit, in the department's form and Tinos (Times New
   Roman's metrics), because DocNet holds every request's letter as PDF (8,438 of 8,438) and executors today write it in
   Word and upload a PDF. The emblem is missing until we have the image; DocNet adds the registration mark.
@@ -200,7 +203,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   approval, so the assistant can check an appeal's classification against its text and correct it; DocNet citizen
   search, a citizen's appeals in DocNet with who executed them, and `set_appeal_citizen_in_docnet` on approval, so it
   can find the citizen named in the text, point out earlier appeals and propose the last one's executor;
-  `find_providers` and `open_provider_request`, which opens the request dialog with the provider it found, and
+  `find_providers` and `open_provider_request`, which opens the request page with the provider it found, and
   `create_provider_request_in_docnet` on approval, with the standard letter and the signer it asked for;
   conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's

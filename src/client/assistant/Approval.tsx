@@ -353,7 +353,7 @@ export function RequestApproval({
         <dt className="text-muted-foreground">Лист</dt>
         <dd>
           Стандартний текст відділу, заповнений даними звернення.{' '}
-          <Link className="underline" to={`/appeals/${input.id}?request=new&provider=${input.providerId}`}>
+          <Link className="underline" to={`/appeals/${input.id}/request?provider=${input.providerId}`}>
             Переглянути чи змінити
           </Link>
         </dd>

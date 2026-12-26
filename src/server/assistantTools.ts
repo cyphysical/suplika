@@ -324,7 +324,7 @@ export function assistantTools(
 
     open_provider_request: tool({
       description:
-        'Відкрити у вікні над зверненням проєкт запиту до постачальника щодо звернення: стандартний текст відділу, заповнений даними звернення, з цим постачальником як адресатом. Користувач читає й править його там, бачить PDF і може його завантажити. Нічого не записує.',
+        'Відкрити на сторінці проєкт запиту до постачальника щодо звернення: стандартний текст відділу, заповнений даними звернення, з цим постачальником як адресатом. Користувач читає й править його там, бачить PDF і може його завантажити. Нічого не записує.',
       inputSchema: jsonSchema<{ id: string; providerId: string }>({
         type: 'object',
         properties: {
@@ -337,7 +337,7 @@ export function assistantTools(
       execute: async ({ id, providerId }) => {
         const provider = await new Remult(db).repo(Provider).findId(providerId)
         if (!provider) return { error: 'Постачальника не знайдено: знайдіть його через find_providers' }
-        return { opened: true, path: `/appeals/${id}?request=new&provider=${providerId}`, addressee: provider.name }
+        return { opened: true, path: `/appeals/${id}/request?provider=${providerId}`, addressee: provider.name }
       },
     }),
 
@@ -611,7 +611,7 @@ export function assistantTools(
 
       create_provider_request_in_docnet: tool({
         description:
-          'Створити в DocNet запит до постачальника щодо звернення: непідписаний вихідний документ «Запит до операторів ЗВГ» зі стандартним текстом відділу, заповненим даними звернення, у PDF, адресований постачальнику; виконавець потім надсилає його на підпис у DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди постачальника (find_providers) і узгодь його з користувачем; спитай, хто підписує (ім’я ПРІЗВИЩЕ), якщо користувач не сказав. Якщо лист треба змінити, відкрий його у вікні (open_provider_request) замість цього.',
+          'Створити в DocNet запит до постачальника щодо звернення: непідписаний вихідний документ «Запит до операторів ЗВГ» зі стандартним текстом відділу, заповненим даними звернення, у PDF, адресований постачальнику; виконавець потім надсилає його на підпис у DocNet. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу знайди постачальника (find_providers) і узгодь його з користувачем; спитай, хто підписує (ім’я ПРІЗВИЩЕ), якщо користувач не сказав. Якщо лист треба змінити, відкрий його на сторінці (open_provider_request) замість цього.',
         inputSchema: jsonSchema<{ id: string; providerId: string; signerName: string }>({
           type: 'object',
           properties: {
