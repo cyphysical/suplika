@@ -22,7 +22,7 @@ import { QuestionsController } from '../shared/QuestionsController.js'
 import { ProvidersController } from '../shared/ProvidersController.js'
 import { ImportController } from '../shared/ImportController.js'
 import { createApp } from './app.js'
-import { docnetFetch } from './docnetFetch.js'
+import { docnetFetch, recordingFetch } from './docnetFetch.js'
 import { CitizenImporter } from './citizenImporter.js'
 import { ExecutorImporter } from './executorImporter.js'
 import { QuestionImporter } from './questionImporter.js'
@@ -79,9 +79,15 @@ async function main(): Promise<void> {
     regular: require.resolve('@expo-google-fonts/tinos/400Regular/Tinos_400Regular.ttf'),
     bold: require.resolve('@expo-google-fonts/tinos/700Bold/Tinos_700Bold.ttf'),
   }
+  const writesLog = path.resolve('docnet-writes.log.local')
   const actions = s.docnetWrites
     ? new DocnetActions(
-        new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
+        new DocnetWriter({
+          baseUrl: s.docnetBaseUrl,
+          user: s.docnetUser,
+          // Every request the writer sends, and DocNet's answer, kept in a local file to compare with DocNet's forms.
+          fetch: recordingFetch(fetch, (entry) => fs.appendFileSync(writesLog, entry + '\n')),
+        }),
         store,
         importer,
         log,

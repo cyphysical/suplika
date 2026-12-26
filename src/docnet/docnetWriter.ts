@@ -196,6 +196,89 @@ export function changedAttrs(expected: Expected, now: Expected): string[] {
 }
 
 /**
+ * The fields DocNet's own form asks back when it saves a new outgoing document (its request, read 2026-12-26). DocNet's
+ * save handlers read some of them: with only ID asked back, the insert failed with an unexplained HTTP 500, and with
+ * these it succeeds.
+ */
+const outdocInsertFields = [
+  'ID',
+  'mi_owner',
+  'document',
+  'draftNumber',
+  'regNumber',
+  'regDate',
+  'blankNumber',
+  'recStageTemplateType',
+  'regType',
+  'docJournalVolumeID',
+  'docTemplateID',
+  'accessLevelID',
+  'withExecution',
+  'createdID',
+  'respDepartmentID',
+  'location',
+  'docDeliveryWayID',
+  'codeDKYD',
+  'linkType',
+  'toDocumentID',
+  'toDocumentID.mi_unityEntity',
+  'toDocumentItemID',
+  'toDocumentResolutionItemID',
+  'toDocumentExecutor',
+  'docThemeID',
+  'signerID',
+  'makeDepartmentID',
+  'makeExecutorID',
+  'makeExecutorID.staffUnitID',
+  'incDocNumberAndDate',
+  'textCaption',
+  'shortText',
+  'content',
+  'notes',
+  'sheets',
+  'pages',
+  'copies',
+  'applications',
+  'docType',
+  'urgent',
+  'controlLevel',
+  'executionTerm',
+  'predictionTerm',
+  'isDispKind',
+  'isAddRespRow',
+  'isDispTitle',
+  'shortTextFontSize',
+  'isDispLinks',
+  'documentLang',
+  'allowManualAttach',
+  'archFileID',
+  'archVolumeID',
+  'archPage',
+  'copiesAmount',
+  'copiesNumbers',
+  'copiesSheetsNumber',
+  'referReason',
+  'caption',
+  'mi_wfState',
+  'mi_wfState.name',
+  'version',
+  'desiredRegDate',
+  'receiverList',
+  'docKindID',
+  'docKindID.autoFillAttrs',
+  'docKindID.isNeedSignForResolution',
+  'docKindID.generatePDFFunction',
+  'docKindID.needCorrection',
+  'docKindID.recStageTemplateID',
+  'docKindID.stateMachineName',
+  'docKindID.createType',
+  'docKindID.documentTemplates',
+  'approvalResult',
+  'mi_modifyDate',
+  'mi_createDate',
+]
+
+/**
  * Writes to Megapolis.DocNet: kept apart from DocnetClient, which only reads, so that every write is in one place. It
  * uses DocNet's own methods the way DocNet's own windows do (2026-12-26). It takes all its settings from the caller.
  */
@@ -286,35 +369,23 @@ export class DocnetWriter {
     const sentBy = last?.sendingType === 'govUA' ? 'govUA' : 'MAIL'
     const wayId = await this.#idByCode('doc_deliveryway', deliveryWays[sentBy], 'способу надсилання', signal)
 
-    const defaults = [
-      'ID',
-      'borderUnitID',
-      'caption',
-      'regType',
-      'urgent',
-      'isDispTitle',
-      'isDispLinks',
-      'isDispKind',
-      'isAddRespRow',
-      'controlLevel',
-      'interimResponse',
-      'withExecution',
-      'version',
-    ]
-    const added = await this.#conn.run({ entity: 'doc_outdoc', method: 'addnew', fieldList: defaults }, signal)
-    const values = added.resultData?.data?.[0] ?? []
-    const id = values[0]
+    const added = await this.#conn.run({ entity: 'doc_outdoc', method: 'addnew', fieldList: ['ID', 'caption'] }, signal)
+    const [id, caption] = added.resultData?.data?.[0] ?? []
     if (typeof id !== 'number') throw new DocnetWriteError('DocNet не видав ID для нового вихідного документа')
-    const fields = Object.fromEntries(defaults.map((f, i) => [f, values[i]]).filter(([, v]) => v !== null))
 
     let document: string
     try {
-      document = await setDocument(
-        this.#conn,
-        { entity: 'doc_outdoc', attribute: 'document', id, origName: draft.fileName },
-        draft.pdf,
-        signal,
-      )
+      // Uploaded under an ASCII name, which DocNet stores the file by, as every letter it holds is stored; the letter
+      // keeps its own name as the original one, as theirs do.
+      const meta = JSON.parse(
+        await setDocument(
+          this.#conn,
+          { entity: 'doc_outdoc', attribute: 'document', id, origName: `${id}.pdf` },
+          draft.pdf,
+          signal,
+        ),
+      ) as Record<string, unknown>
+      document = JSON.stringify({ ...meta, origName: draft.fileName })
     } catch (err) {
       throw new DocnetWriteError(`DocNet не прийняв файл листа: ${(err as Error).message}`)
     }
@@ -324,16 +395,30 @@ export class DocnetWriter {
         {
           entity: 'doc_outdoc',
           method: 'insert',
-          fieldList: ['ID'],
+          fieldList: outdocInsertFields,
           execParams: {
-            ...fields,
+            // The fields DocNet's own form sends when it saves a new outgoing document, and no others (its request,
+            // read 2026-12-26).
             ID: id,
+            caption: typeof caption === 'string' && caption ? caption : 'Вихідний документ',
+            version: 1,
+            regType: 'AUTO',
+            withExecution: false,
+            urgent: false,
+            controlLevel: 'NONE',
+            isDispKind: false,
+            isAddRespRow: false,
+            isDispTitle: true,
+            isDispLinks: true,
+            shortTextFontSize: 14,
             docType: 'SIMPLE',
             docKindID: kindId,
             docJournalVolumeID: latest.docJournalVolumeID,
+            mi_wfState: 'NEW',
             toDocumentID: draft.appealId,
-            linkType: 'info',
+            linkType: 'toDocument',
             makeExecutorID: post.postId,
+            signerID: post.postId,
             makeDepartmentID: department,
             respDepartmentID: department,
             docDeliveryWayID: wayId,
@@ -342,7 +427,6 @@ export class DocnetWriter {
             pages: String(draft.pages),
             copies: '1',
             allowManualAttach: 1,
-            addressees: providerName,
             document,
           },
         },

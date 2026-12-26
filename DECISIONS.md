@@ -73,6 +73,21 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   their latest other appeal, else from their address record; the repeat mark and previous appeal from DocNet's own
   `getPreviousAppealData`, only before the appeal is reviewed. A category or social status from the appeal's text may
   replace the card's.
+- **Writes copy the request DocNet's own form sends, field for field** (2026-12-26): DocNet answers anything its code
+  did not expect with a bare «HTTP Error 500 - Internal Server Error #<time>» and keeps the cause in its server log, so
+  a write is built from the form's request, not from the domain. Creating an outgoing document taught this:
+	- **The insert must ask back the fields the form asks back** (`fieldList`, 75 of them, such as
+	  `docKindID.createType` and `makeExecutorID.staffUnitID`): DocNet's save handlers read them, and with only `ID` the
+	  insert fails with the 500 whatever its values. Found by replaying the form's insert and Suplika's from a signed-in
+	  browser session, changing one part at a time.
+	- **It also sends what the form does:** the workflow state `mi_wfState: 'NEW'`, `linkType: 'toDocument'`, the signer
+	  (`signerID`), flags as booleans, and none of the fields the form leaves out.
+	- **The file is uploaded under an ASCII name** (`<ID>.pdf`), which DocNet stores it by, and the letter's own name
+	  goes in `origName`, as in every letter DocNet holds.
+	- **How to find such a cause:** record what Suplika sends (the writer's requests go to `docnet-writes.log.local`),
+	  save the same document in DocNet's form in a browser and read its request, then replay both from the browser
+	  session (`$App.connection`) until one change makes the difference. Failed inserts leave nothing behind; successful
+	  replays are real documents to delete.
 
 ## Data
 
