@@ -131,7 +131,7 @@ export function ExecutorImportDialog({
             />
             <IconButton
               variant="outline"
-              label={busy === 'listing' ? 'Отримуємо працівників з DocNet…' : 'Отримати список з DocNet знову'}
+              label={busy === 'listing' ? 'Отримуємо з DocNet…' : 'Оновити з DocNet'}
               icon={busy === 'listing' ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
               disabled={busy !== undefined}
               onClick={() => void list()}

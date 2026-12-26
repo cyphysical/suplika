@@ -142,11 +142,7 @@ export function CitizenImportDialog({
             <GenderSelect value={gender} onChange={setGender} disabled={busy !== undefined} />
             <IconButton
               type="submit"
-              label={
-                busy === 'searching'
-                  ? 'Шукаємо в DocNet…'
-                  : 'Знайти в DocNet громадян, чиє ПІБ містить введене (щонайменше 2 літери), обраної статі. Нічого не зберігається'
-              }
+              label={busy === 'searching' ? 'Шукаємо в DocNet…' : 'Знайти в DocNet'}
               icon={busy === 'searching' ? <Loader2Icon className="animate-spin" /> : <SearchIcon />}
               disabled={busy !== undefined || name.trim().length < 2}
             />

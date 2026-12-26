@@ -181,7 +181,7 @@ export function CitizensPage() {
         }
         actions={
           <IconButton
-            label="Імпорт з DocNet: знайти громадян за ПІБ і вибрати, кого імпортувати"
+            label="Імпорт з DocNet"
             icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
             onClick={() => setImporting(true)}
           />

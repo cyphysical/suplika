@@ -138,7 +138,7 @@ export function AppealPage() {
                 <RefreshButton
                   running={refreshing}
                   appealIds={[appeal.id]}
-                  label={`Оновити з DocNet, з резолюціями й запитами. Оновлено ${formatDateTime(appeal.importedAt)}`}
+                  label={`Оновити з DocNet. Оновлено ${formatDateTime(appeal.importedAt)}`}
                   onRefreshed={() => setReloads((n) => n + 1)}
                 />
               </div>

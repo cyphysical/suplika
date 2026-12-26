@@ -164,6 +164,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
+- **DocNet buttons name the action, not what it acts on** (2026-12-26): «Створити в DocNet», «Оновити з DocNet»,
+  «Імпорт з DocNet»; the page says what, and naming it again confused. Confirmation dialogs still say what they write.
 - **An appeal's requests are a table in its «Запити» tab** (2026-12-26), since there may be several: number
   (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит» opens the request
   page.
@@ -172,13 +174,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   standard letter filled from the appeal (citizen, incoming number and date, reply within 14 days of drafting, the
   scan's sheets as the attachment, the executor), editable part by part beside its PDF, with the provider in one select
   field with search (a request has one addressee), over the most written-to first, by name or ЄДРПОУ, with DocNet's
-  directory searched from the same list. The letter lives in the page until it is downloaded or created in DocNet;
+  directory searched from the same list. The letter lives in the page until it is saved as a draft or created in DocNet;
   leaving the page drops it, and nothing is stored. Once created, the page returns to the appeal's «Запити» tab
   (`?tab=requests`). Its text is the template of the department's requests (two sent requests read, 2026-12-26): the
   same in every request but for those fields, so the model picks the provider and opens the letter rather than writing
   it. The page shows the form, the PDF or both side by side, with the appeal page's kind of toggle, remembered across
-  visits; never one under the other. Its actions (save the draft, download, create in DocNet) sit above both, so the PDF
-  alone still has them.
+  visits; never one under the other. Its actions (save the draft, download the PDF, create in DocNet) sit right of the
+  toggle as icons with their names in tooltips, so the PDF alone still has them.
 - **A request's letter can be saved in Suplika as a draft without going to DocNet** (2026-12-26): the letter and its
   provider, kept until the request is created in DocNet, which removes the draft, or until deleted. Drafts head the
   «Запити» tab as «Чернетка в Супліці» and reopen on the request page (`?draft=`); DocNet's own NEW requests stay
@@ -190,7 +192,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor sends it
   for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends it. A
   planned write: it refuses if the appeal's state or its outgoing documents changed since the page opened. It needs a
-  provider and the signer's name, and says beside it which is missing; the letter is addressed to the chosen provider
+  provider and the signer's name, and its tooltip says which is missing; the letter is addressed to the chosen provider
   and signed by the appeal's executor («Ім'я ПРІЗВИЩЕ» from DocNet's full name, surname first), and a small button by
   each field puts that back after an edit; the chat creates it the same way unless the user names another signer.
 - **Letters are rendered as PDF on Suplika's server,** with pdfkit, in the department's form and Tinos (Times New

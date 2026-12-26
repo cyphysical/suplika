@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
 import { errorText } from '@/errors'
 import { DocnetController } from '../../shared/DocnetController'
@@ -76,11 +77,13 @@ export function CreateRequestButton({
 
   return (
     <>
-      <Button disabled={!!missing || !letter} onClick={() => void start()}>
-        <SendIcon /> Створити в DocNet
-      </Button>
-      {/* Said beside the button: a disabled button shows no tooltip. */}
-      {missing && <span className="self-center text-sm text-muted-foreground">{missing}, щоб створити в DocNet</span>}
+      {/* What it still needs is in its tooltip, which shows on the disabled button too. */}
+      <IconButton
+        label={missing ? `Створити в DocNet: ${missing.toLowerCase()}` : 'Створити в DocNet'}
+        icon={<SendIcon />}
+        disabled={!!missing || !letter}
+        onClick={() => void start()}
+      />
       <AlertDialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>

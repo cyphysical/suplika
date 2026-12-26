@@ -216,7 +216,7 @@ export function AppealsPage() {
             <RefreshButton
               variant="default"
               appealIds={selected}
-              label={`Оновити вибрані звернення з DocNet, з резолюціями (${selected.length})`}
+              label={`Оновити з DocNet (${selected.length})`}
               onRefreshed={reload}
             />
           ) : (

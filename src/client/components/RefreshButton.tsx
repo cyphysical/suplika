@@ -75,7 +75,7 @@ export function NewAppealsButton({ onImported, running = false }: { onImported: 
 
   return (
     <IconButton
-      label="Отримати нові звернення з DocNet"
+      label="Отримати нові з DocNet"
       icon={<RefreshCwIcon className={cn((busy || running) && 'animate-spin')} />}
       disabled={busy}
       onClick={() => void fetchNew()}

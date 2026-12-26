@@ -2,8 +2,8 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   ChevronsUpDownIcon,
-  Columns2Icon,
   DownloadIcon,
+  Columns2Icon,
   FileTextIcon,
   PencilIcon,
   RotateCcwIcon,
@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { remult } from 'remult'
 import { toast } from 'sonner'
+import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
@@ -179,6 +180,8 @@ export function RequestPage() {
   }
 
   // Once the request is in DocNet, its draft in Suplika has served.
+  const fileName = `Запит ${regNumber ?? ''} ${letter?.addressee ?? ''}`.replace(/[\\/:*?"<>|«»]/g, '').trim()
+
   const created = async () => {
     if (draftId)
       await remult
@@ -223,8 +226,6 @@ export function RequestPage() {
     }
   }
 
-  const fileName = `Запит ${regNumber ?? ''} ${letter?.addressee ?? ''}`.replace(/[\\/:*?"<>|«»]/g, '').trim()
-
   return (
     <div className="flex h-[calc(100vh-var(--header-height)-3rem)] min-h-[40rem] flex-col gap-4">
       <Link
@@ -242,47 +243,63 @@ export function RequestPage() {
             Стандартний текст відділу, заповнений даними звернення, і лист у PDF, як його буде створено.
           </p>
         </div>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Що показувати"
-          value={view}
-          // Clicking the pressed item would unpress it; a view is always chosen.
-          onValueChange={(v) => v && setView(v as LetterView)}
-        >
-          <ToggleGroupItem value="form" aria-label="Лише форма">
-            <PencilIcon /> Форма
-          </ToggleGroupItem>
-          <ToggleGroupItem value="document" aria-label="Лише документ">
-            <FileTextIcon /> Документ
-          </ToggleGroupItem>
-          <ToggleGroupItem value="both" aria-label="Форма й документ поруч">
-            <Columns2Icon /> Поруч
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      {/* The page's actions, above both views, so the document alone still has them. */}
-      {letter && (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={saving} onClick={() => void saveDraft()}>
-            <SaveIcon /> {draftId ? 'Зберегти чернетку' : 'Зберегти як чернетку'}
-          </Button>
-          <Button variant="outline" asChild disabled={!pdf}>
-            <a href={pdf} download={`${fileName}.pdf`}>
-              <DownloadIcon /> Завантажити PDF
-            </a>
-          </Button>
-          <CreateRequestButton
-            appealId={appealId}
-            providerId={providerId}
-            letter={letter}
-            regNumber={regNumber}
-            onDone={() => void created()}
-          />
+        {/* The view toggle and, to its right, the page's actions, so the document alone still has them. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            spacing={0}
+            aria-label="Що показувати"
+            value={view}
+            // Clicking the pressed item would unpress it; a view is always chosen.
+            onValueChange={(v) => v && setView(v as LetterView)}
+          >
+            <ToggleGroupItem value="form" aria-label="Лише форма">
+              <PencilIcon /> Форма
+            </ToggleGroupItem>
+            <ToggleGroupItem value="document" aria-label="Лише документ">
+              <FileTextIcon /> Документ
+            </ToggleGroupItem>
+            <ToggleGroupItem value="both" aria-label="Форма й документ поруч">
+              <Columns2Icon /> Поруч
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {letter && (
+            <>
+              <IconButton
+                variant="outline"
+                label={draftId ? 'Зберегти чернетку в Супліці' : 'Зберегти як чернетку в Супліці'}
+                icon={<SaveIcon />}
+                disabled={saving}
+                onClick={() => void saveDraft()}
+              />
+              <IconButton
+                variant="outline"
+                label="Завантажити PDF"
+                disabled={!pdf}
+                asChild={!!pdf}
+                icon={
+                  pdf ? (
+                    <a href={pdf} download={`${fileName}.pdf`}>
+                      <DownloadIcon />
+                    </a>
+                  ) : (
+                    <DownloadIcon />
+                  )
+                }
+              />
+              <CreateRequestButton
+                appealId={appealId}
+                providerId={providerId}
+                letter={letter}
+                regNumber={regNumber}
+                onDone={() => void created()}
+              />
+            </>
+          )}
         </div>
-      )}
+      </div>
       {error ? (
         <p className="text-destructive">Не вдалося підготувати запит: {error}</p>
       ) : (
@@ -503,7 +520,7 @@ function ProviderPicker({ selected, onSelect }: { selected?: string; onSelect: (
               {query.trim().length >= 2 && (
                 <CommandItem value="docnet-search" disabled={searching} onSelect={() => void searchDocnet()}>
                   <SearchIcon />
-                  {searching ? 'Шукаю в довіднику DocNet…' : `Шукати «${query.trim()}» у довіднику організацій DocNet`}
+                  {searching ? 'Шукаю в довіднику DocNet…' : `Шукати «${query.trim()}» у DocNet`}
                 </CommandItem>
               )}
             </CommandList>
