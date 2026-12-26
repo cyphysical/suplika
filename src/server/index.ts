@@ -15,6 +15,7 @@ import { PostgresDataProvider } from 'remult/postgres'
 import { DocnetClient } from '../docnet/index.js'
 import { AppealsController } from '../shared/AppealsController.js'
 import { CitizensController } from '../shared/CitizensController.js'
+import { DocnetController } from '../shared/DocnetController.js'
 import { ExecutorsController } from '../shared/ExecutorsController.js'
 import { QuestionsController } from '../shared/QuestionsController.js'
 import { ImportController } from '../shared/ImportController.js'
@@ -72,6 +73,7 @@ async function main(): Promise<void> {
   const actions = s.docnetWrites
     ? new DocnetActions(new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }), store, importer, log)
     : undefined
+  DocnetController.actions = actions
   const scans = new Scans(client, store, log)
   // OCR is Gemini in development; a model inside the regulator's infrastructure can replace it through the Ocr
   // interface (ocr.ts).
@@ -87,7 +89,14 @@ async function main(): Promise<void> {
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({
     db,
-    controllers: [ImportController, AppealsController, CitizensController, ExecutorsController, QuestionsController],
+    controllers: [
+      ImportController,
+      AppealsController,
+      CitizensController,
+      ExecutorsController,
+      QuestionsController,
+      DocnetController,
+    ],
     routes: [
       scanRoutes(store, scans),
       appealTextRoutes(texts),

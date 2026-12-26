@@ -256,6 +256,59 @@ export function CitizenApproval({
   )
 }
 
+/** The confirmation of registering an appeal in DocNet: the appeal as it will be registered. */
+export function RegistrationApproval({
+  input,
+  decided,
+  onDecide,
+}: {
+  input: { id: string }
+  decided: boolean | undefined
+  onDecide: (approved: boolean) => void
+}) {
+  const [appeal, setAppeal] = useState<Appeal | null>()
+
+  useEffect(() => {
+    let current = true
+    remult
+      .repo(Appeal)
+      .findId(input.id)
+      .then((a) => current && setAppeal(a ?? null))
+      .catch(() => current && setAppeal(null))
+    return () => {
+      current = false
+    }
+  }, [input.id])
+
+  const rows: [string, string | null | undefined][] = appeal
+    ? [
+        ['Громадянин', appeal.citizenName],
+        ['Тип', appeal.appealType],
+        ['Група питань', appeal.questionGroupName],
+        ['Основне питання', appeal.questionName],
+        ['Короткий зміст', appeal.summary],
+      ]
+    : []
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">Зареєструвати звернення в DocNet?</p>
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1">
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className={value ? 'whitespace-pre-line' : 'text-destructive'}>{value || 'не вказано'}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        DocNet дасть зверненню наступний номер у журналі й передасть на розгляд.
+      </p>
+      <Decision decided={decided} onDecide={onDecide} />
+    </div>
+  )
+}
+
 /** The two buttons, or the person's answer once given. */
 function Decision({ decided, onDecide }: { decided: boolean | undefined; onDecide: (approved: boolean) => void }) {
   return decided === undefined ? (

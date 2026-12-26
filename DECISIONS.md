@@ -53,6 +53,12 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   read, so DocNet's own optimistic check covers the rest. Comparing only the fields written lets unrelated edits pass
   and does not depend on `mi_modifyDate`'s one-second precision. Whatever the outcome, the appeal is refreshed after.
   Plans are stored in the database (`write_plans`), by the assistant's tool call ID.
+- **Registering is DocNet's workflow event `register`** (`wf_statechart.dispatchSMEvent`), as DocNet's card does it:
+  DocNet gives the journal's next number and moves the appeal from NEW to ONCONSIDERATION (4,764 of the last 5,000
+  appeals; 234 more took `manualRegister`, with a number typed in). The plan holds the state, citizen, type, group,
+  main question and «Короткий зміст»: registering is refused if any changed since the person saw them. It is the
+  first write with a button on the appeal page as well as a chat tool, both through the same planned action
+  (`DocnetController`, `DocnetActions`).
 - **A classification is written as DocNet's appeal card does it:** group and main question by code, the question
   checked to belong to the group, the main question replacing the previous one in the appeal's list of questions
   (`docThemeManyID`), «Короткий зміст» only when given. The appeal is locked (`Temp`) for the update, so a card open

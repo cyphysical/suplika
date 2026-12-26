@@ -103,6 +103,12 @@ export function classificationAttrs(c: { summary?: string }): string[] {
   return ['applTheme', 'docThemeID', 'docThemeManyID', ...(c.summary === undefined ? [] : ['shortText'])]
 }
 
+/**
+ * What registering an appeal depends on: its state, and the fields the person checked before registering it. Registering
+ * sets none of them, but registering after someone changed them would register something nobody here reviewed.
+ */
+export const registrationAttrs = ['mi_wfState', 'personID', 'applTheme', 'docThemeID', 'shortText', 'applTypeID']
+
 /** The appeal's attributes linking a citizen sets, as DocNet's card does. */
 export const citizenLinkAttrs = [
   'personID',
@@ -132,6 +138,8 @@ export const citizenLinkAttrs = [
 
 /** The department's names for the attributes a conflict can name; the rest are the citizen's name or address. */
 const attrNames: Record<string, string> = {
+  mi_wfState: 'стан',
+  applTypeID: 'тип звернення',
   applTheme: 'група питань',
   docThemeID: 'основне питання',
   docThemeManyID: 'питання',
@@ -505,6 +513,45 @@ export class DocnetWriter {
 
     await this.#updateAppeal({ ID: c.appealId, ...fields }, 'громадянина', expected, signal)
     return repeat
+  }
+
+  /**
+   * Registers the appeal the way DocNet's card does: the workflow event «register», which gives it the journal's next
+   * number and sends it for consideration (NEW to ONCONSIDERATION). Refuses with a DocnetConflictError if the fields the
+   * person reviewed changed since the plan, and with a DocnetWriteError if the appeal is no longer new. Returns the
+   * number and state DocNet gave it.
+   */
+  async register(
+    appealId: number,
+    expected: Expected,
+    signal?: AbortSignal,
+  ): Promise<{ regNumber?: string; state: string }> {
+    const now = await this.snapshot(appealId, Object.keys(expected), signal)
+    const changed = changedAttrs(expected, now)
+    if (changed.length > 0) {
+      throw new DocnetConflictError(
+        `У DocNet звернення змінили після того, як реєстрацію було запропоновано (${changed.join(', ')}); нічого не зареєстровано`,
+      )
+    }
+    if (now.mi_wfState !== 'NEW')
+      throw new DocnetWriteError('Звернення вже не нове: його зареєстрували чи змінили стан')
+    try {
+      await this.#conn.run(
+        {
+          entity: 'wf_statechart',
+          method: 'dispatchSMEvent',
+          execParams: { ID: appealId, event: 'register', entity: 'doc_appldoc' },
+        },
+        signal,
+      )
+    } catch (err) {
+      throw new DocnetWriteError(`DocNet не зареєстрував звернення: ${(err as Error).message}`)
+    }
+    const after = await this.snapshot(appealId, ['regNumber', 'mi_wfState'], signal)
+    return {
+      regNumber: typeof after.regNumber === 'string' ? after.regNumber : undefined,
+      state: String(after.mi_wfState),
+    }
   }
 
   /**

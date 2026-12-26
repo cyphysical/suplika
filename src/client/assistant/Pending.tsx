@@ -51,6 +51,7 @@ const toolPhrases: Record<string, string> = {
   find_citizens_in_docnet: 'Гортаю реєстр громадян',
   get_citizen_appeals_in_docnet: 'Піднімаю попередні звернення',
   get_citizen_options: 'Звіряюся з довідниками',
+  register_appeal_in_docnet: 'Реєструю звернення в журналі',
   set_appeal_citizen_in_docnet: 'Вписую громадянина в DocNet',
   set_appeal_classification_in_docnet: 'Вписую класифікацію в DocNet',
   get_executor: 'Відкриваю картку виконавця',

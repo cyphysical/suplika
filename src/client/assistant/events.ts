@@ -16,4 +16,5 @@ export const toolEvents: Record<string, string> = {
   create_resolution_in_docnet: appealChanged,
   set_appeal_classification_in_docnet: appealChanged,
   set_appeal_citizen_in_docnet: appealChanged,
+  register_appeal_in_docnet: appealChanged,
 }

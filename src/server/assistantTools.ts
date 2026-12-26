@@ -516,6 +516,27 @@ export function assistantTools(
         },
       }),
 
+      register_appeal_in_docnet: tool({
+        description:
+          'Зареєструвати нове (ще не зареєстроване) звернення в DocNet, так само, як це робить картка DocNet: DocNet дасть йому наступний номер у журналі й передасть на розгляд. Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Перед реєстрацією переконайся, що вказано громадянина, групу питань, основне питання й короткий зміст, і запропонуй виправити, чого бракує.',
+        inputSchema: jsonSchema<{ id: string }>({
+          type: 'object',
+          properties: { id: { type: 'string', description: 'ID звернення в Супліці' } },
+          required: ['id'],
+          additionalProperties: false,
+        }),
+        needsApproval: plan('registration', () => ({ kind: 'registration' })),
+        execute: async ({ id }, { toolCallId }) => {
+          try {
+            const done = await actions.register(toolCallId, id)
+            return { appealId: id, registeredInDocNet: true, regNumber: done.regNumber, state: done.state }
+          } catch (err) {
+            if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
+            throw err
+          }
+        },
+      }),
+
       set_appeal_classification_in_docnet: tool({
         description:
           'Змінити в DocNet класифікацію звернення: групу питань, питання і, за потреби, «Короткий зміст». Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу прочитай звернення (get_appeal, текст документа) і класифікатор (get_question_classifier), порівняй із поточною класифікацією, поясни словами, що й чому змінити, і лише тоді викликай. Коди бери з get_question_classifier; питання має належати до групи. «Короткий зміст» передавай, лише якщо його треба змінити: він починається з підпитання, як-от «МЗ_0301_3_01_Незгода зі зняттям коштів з ОР», і далі може мати суть звернення.',

@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshButton } from '@/components/RefreshButton'
+import { RegisterButton } from './RegisterButton'
 import { SplitView } from '@/components/SplitView'
 import { ResolutionTree } from '@/resolutions'
 import { Textarea } from '@/components/ui/textarea'
@@ -113,7 +114,10 @@ export function AppealPage() {
                 <CardTitle>
                   {appeal.regNumber ? `Звернення ${appeal.regNumber}` : 'Звернення не зареєстровано'}
                 </CardTitle>
-                <CardAction>
+                <CardAction className="flex gap-2">
+                  {appeal.state === 'NEW' && (
+                    <RegisterButton appealId={appeal.id} onDone={() => setReloads((n) => n + 1)} />
+                  )}
                   <RefreshButton
                     appealIds={[appeal.id]}
                     label={`Оновити з DocNet, з резолюціями. Оновлено ${formatDateTime(appeal.importedAt)}`}

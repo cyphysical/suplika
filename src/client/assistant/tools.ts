@@ -11,6 +11,7 @@ export const plannedTools = {
   find_citizens_in_docnet: 'Знайти громадян у реєстрі DocNet за ПІБ',
   get_citizen_appeals_in_docnet: 'Показати звернення громадянина в DocNet і хто їх виконував',
   get_citizen_options: 'Показати категорії й соціальні стани громадян з DocNet',
+  register_appeal_in_docnet: 'Зареєструвати звернення в DocNet, після підтвердження',
   set_appeal_citizen_in_docnet: 'Вказати громадянина звернення в DocNet, після підтвердження',
   set_appeal_classification_in_docnet: 'Змінити класифікацію звернення в DocNet, після підтвердження',
   get_executor: 'Показати виконавця та його звернення',

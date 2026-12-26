@@ -1,6 +1,7 @@
 import {
   citizenLinkAttrs,
   classificationAttrs,
+  registrationAttrs,
   DocnetWriteError,
   type DocnetWriter,
   type ExecRole,
@@ -19,7 +20,8 @@ export interface ResolutionRequest {
 }
 
 /** The kinds of change an action makes, each with what its plan records. */
-export type PlannedChange = { kind: 'resolution' } | { kind: 'classification'; summary?: string } | { kind: 'citizen' }
+export type PlannedChange =
+  { kind: 'resolution' } | { kind: 'classification'; summary?: string } | { kind: 'citizen' } | { kind: 'registration' }
 
 /**
  * Changes made in DocNet on a person's confirmation, never in Suplika's own records: Suplika only shows what it reads
@@ -53,7 +55,11 @@ export class DocnetActions {
         ? await this.#writer.resolutionsSnapshot(docnetAppeal)
         : await this.#writer.snapshot(
             docnetAppeal,
-            change.kind === 'classification' ? classificationAttrs(change) : citizenLinkAttrs,
+            change.kind === 'classification'
+              ? classificationAttrs(change)
+              : change.kind === 'citizen'
+                ? citizenLinkAttrs
+                : registrationAttrs,
           )
     await this.#store.savePlan(planId, appealId, expected as Record<string, unknown>)
   }
@@ -127,6 +133,18 @@ export class DocnetActions {
     )
     this.#log(`docnet: linked citizen ${personId} to appeal ${docnetAppeal}`)
     return repeat
+  }
+
+  /**
+   * Registers the appeal in DocNet as planned under planId and refreshes it. Returns the number and state DocNet gave
+   * it. Throws a DocnetWriteError naming what is wrong.
+   */
+  async register(planId: string, appealId: string): Promise<{ regNumber?: string; state: string }> {
+    const expected = await this.#planned(planId, appealId)
+    const docnetAppeal = await this.#docnetAppeal(appealId)
+    const done = await this.#refreshing(appealId, () => this.#writer.register(docnetAppeal, expected))
+    this.#log(`docnet: registered appeal ${docnetAppeal} as ${done.regNumber ?? '(no number)'}`)
+    return done
   }
 
   async #docnetAppeal(appealId: string): Promise<number> {
