@@ -92,6 +92,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 ## Data
 
 - **Suplika's IDs are UUIDv7; DocNet's IDs stay on the server,** never in the API.
+- **One row per DocNet record, enforced by a unique index on its DocNet ID** (2026-12-26): Remult's upsert finds, then
+  inserts, so two imports at once both insert; the classifier was stored twice that way. Refreshes of the classifier and
+  of providers that start while one runs share it.
 - **New appeals come with one button, without choosing** (2026-12-26; replaces a dialog listing a period's appeals to
   tick, too hard to follow for the department's staff). It stores the appeals DocNet shows that Suplika lacks, among
   those modified since 10 minutes before where the last fetch reached; before the first, the last 30 days. Where it

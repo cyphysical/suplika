@@ -32,6 +32,14 @@ export class QuestionImporter implements QuestionsApi {
    */
   async refresh(maxAgeSeconds?: number): Promise<{ groups: number; questions: number }> {
     if (maxAgeSeconds && Date.now() - this.#refreshedAt < maxAgeSeconds * 1000) return this.#last
+    // Pages opened at once each ask for a refresh: they share the one running instead of storing the classifier twice.
+    this.#running ??= this.#refresh().finally(() => (this.#running = undefined))
+    return this.#running
+  }
+
+  #running: Promise<{ groups: number; questions: number }> | undefined
+
+  async #refresh(): Promise<{ groups: number; questions: number }> {
     const { groups, questions } = await this.#src.listQuestions()
     // DocNet answers an empty list, not an error, when the account lost access; that must not empty Suplika's copy.
     if (groups.length === 0 || questions.length === 0) {

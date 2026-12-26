@@ -83,6 +83,14 @@ export class ProviderRequests implements ProvidersApi {
 
   async refresh(maxAgeSeconds?: number): Promise<{ providers: number }> {
     if (maxAgeSeconds && Date.now() - this.#refreshedAt < maxAgeSeconds * 1000) return { providers: this.#count }
+    // Pages opened at once each ask for a refresh: they share the one running instead of storing providers twice.
+    this.#running ??= this.#refresh().finally(() => (this.#running = undefined))
+    return this.#running
+  }
+
+  #running: Promise<{ providers: number }> | undefined
+
+  async #refresh(): Promise<{ providers: number }> {
     const listed = await this.#src.listProviders()
     // DocNet answers an empty list, not an error, when the account lost access; that must not reset the counts.
     if (listed.length === 0) throw new Error("DocNet returned no providers; Suplika's copy is kept")

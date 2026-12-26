@@ -1,6 +1,6 @@
 import { Provider } from '../shared/Provider.js'
 import { Question, QuestionGroup } from '../shared/Question.js'
-import { Remult, type ClassType, type DataProvider } from 'remult'
+import { Remult, SqlDatabase, type ClassType, type DataProvider } from 'remult'
 import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
@@ -15,6 +15,9 @@ import { SyncMark } from './SyncMark.js'
 import { WritePlan } from './WritePlan.js'
 import { CorrectedText } from './CorrectedText.js'
 import { StoredFile } from './StoredFile.js'
+
+/** The tables that hold one row per DocNet record, by its ID. */
+const docnetTables = ['appeals', 'citizens', 'executors', 'question_groups', 'questions', 'providers', 'requests']
 
 /** The entities whose tables the store needs. */
 export const entities = [
@@ -173,11 +176,23 @@ export class Store {
     this.#db = db
   }
 
-  /** Creates the tables and columns the entities need and the database does not have yet. Drops nothing. */
+  /**
+   * Creates the tables and columns the entities need and the database does not have yet, and the unique indexes on
+   * DocNet IDs. Drops nothing.
+   */
   async ensureSchema(): Promise<void> {
     const remult = new Remult(this.#db)
     // Every entity in entities, so a new one gets its table without being listed twice.
     await this.#db.ensureSchema?.(entities.map((e: ClassType<unknown>) => remult.repo(e).metadata))
+    // Remult's upsert finds, then inserts: two imports at once both insert. The index refuses the second copy (the
+    // classifier was stored twice so, 2026-12-26).
+    if (this.#db instanceof SqlDatabase) {
+      for (const table of docnetTables) {
+        await this.#db
+          .createCommand()
+          .execute(`create unique index if not exists ${table}_docnet_id_key on ${table} (docnet_id)`)
+      }
+    }
   }
 
   /**
