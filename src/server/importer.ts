@@ -115,6 +115,8 @@ export function appealRecord(a: DocnetAppeal): AppealRecord {
     executionTerm: a.executionTerm ?? null,
     docnetCitizenId: a.citizenId ?? null,
     docnetExecutorId: a.executorId ?? null,
+    consideredBy: a.consideredBy ?? null,
+    docnetConsideredById: a.consideredById ?? null,
     docnetQuestionGroupId: a.questionGroupId ?? null,
     docnetQuestionId: a.questionId ?? null,
     docnetQuestionIds: a.questionIds?.length ? a.questionIds.join(',') : null,
@@ -296,10 +298,10 @@ export class Importer implements ImportApi {
     const byAppeal = new Map<number, DocnetResolution[]>()
     for (const r of resolutions) byAppeal.set(r.appealId, [...(byAppeal.get(r.appealId) ?? []), r])
 
-    // Everyone executing the appeals or named in their resolutions, refreshed, so resolutions link to executors.
+    // Everyone executing or considering the appeals or named in their resolutions, refreshed, so they link to executors.
     const executorIds = [
       ...new Set([
-        ...records.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId])),
+        ...records.flatMap((a) => [a.docnetExecutorId, a.docnetConsideredById].filter((id) => id !== null)),
         ...resolutions.flatMap((r) => r.executors.flatMap((x) => (x.personId === undefined ? [] : [x.personId]))),
       ]),
     ]

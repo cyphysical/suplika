@@ -24,6 +24,14 @@ export interface Appeal {
    * while there is none, the executor responsible in the appeal's resolution. Undefined when neither names a person.
    */
   executorId: number | undefined
+  /**
+   * Who the appeal is on consideration with, from its main consideration task (doc_considerationtask): the person who
+   * considered it, else the person it was sent to, as DocNet captions them; before it is sent, only the post it will go
+   * to. Undefined when the appeal has no such task.
+   */
+  consideredBy?: string
+  /** The DocNet ID of that person (an org_employee); undefined while only a post is known. */
+  consideredById?: number
   /** The execution deadline (executionTerm) as a day in Kyiv, YYYY-MM-DD, or undefined when there is none. */
   executionTerm: string | undefined
   /** The DocNet ID of the citizen the appeal comes from (personID, a cdn_person), or undefined when there is none. */
@@ -315,7 +323,7 @@ export class DocnetClient {
     const repo = queryRepository(q, this.#conn.repository(appealEntity)).attrs(...appealAttrs)
     const rows = await repo.select(signal)
 
-    return this.#withResolutionExecutors(rows.map(appealFromRow), signal)
+    return this.#withConsideration(await this.#withResolutionExecutors(rows.map(appealFromRow), signal), signal)
   }
 
   /** Returns the appeals with these IDs that the account can see, in no particular order. */
@@ -331,7 +339,7 @@ export class DocnetClient {
       )
     }
 
-    return this.#withResolutionExecutors(rows.map(appealFromRow), signal)
+    return this.#withConsideration(await this.#withResolutionExecutors(rows.map(appealFromRow), signal), signal)
   }
 
   /** Returns every resolution on the appeals with these IDs, each with the executors of its items. */
@@ -511,6 +519,57 @@ export class DocnetClient {
       const r = a.executorId === undefined ? responsible.get(a.id) : undefined
       return r === undefined ? a : { ...a, executorId: r.id, executor: r.caption ?? a.executor }
     })
+  }
+
+  /**
+   * Fills in who each appeal is on consideration with, from its main consideration task. The task names the person
+   * who considered it once a resolution is signed (orgUnitEOSID), the person it was sent to while it is on
+   * consideration (plannedOrgUnitEOSID), and before that only a post (orgUnitID); on the test server each open appeal
+   * had exactly one main task (2026-12-26).
+   */
+  async #withConsideration(appeals: Appeal[], signal?: AbortSignal): Promise<Appeal[]> {
+    const ids = appeals.map((a) => a.id)
+    const tasks: Row[] = []
+    for (let i = 0; i < ids.length; i += inBatch) {
+      tasks.push(
+        ...(await this.#conn
+          .repository('doc_considerationtask')
+          .attrs(
+            'docID',
+            'orgUnitID.caption',
+            'orgUnitEOSID.employeeID',
+            'orgUnitEOSID.caption',
+            'plannedOrgUnitEOSID.employeeID',
+            'plannedOrgUnitEOSID.caption',
+            'plannedOrgUnitCaption',
+          )
+          .where('docID', 'in', ids.slice(i, i + inBatch))
+          .where('isMainTask', 'equal', true)
+          .orderBy('ID')
+          .select(signal)),
+      )
+    }
+
+    const byAppeal = new Map<number, Pick<Appeal, 'consideredBy' | 'consideredById'>>()
+    for (const t of tasks) {
+      const appeal = idAttr(t, 'docID')
+      if (appeal === undefined || byAppeal.has(appeal)) continue
+      const performed = idAttr(t, 'orgUnitEOSID.employeeID')
+      const planned = idAttr(t, 'plannedOrgUnitEOSID.employeeID')
+      byAppeal.set(
+        appeal,
+        performed !== undefined
+          ? { consideredById: performed, consideredBy: stringAttr(t, 'orgUnitEOSID.caption') }
+          : planned !== undefined
+            ? {
+                consideredById: planned,
+                consideredBy: stringAttr(t, 'plannedOrgUnitCaption') ?? stringAttr(t, 'plannedOrgUnitEOSID.caption'),
+              }
+            : { consideredBy: stringAttr(t, 'orgUnitID.caption') },
+      )
+    }
+
+    return appeals.map((a) => ({ ...a, ...byAppeal.get(a.id) }))
   }
 
   /**

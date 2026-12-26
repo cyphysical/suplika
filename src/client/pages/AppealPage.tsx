@@ -188,6 +188,17 @@ export function AppealPage() {
                     <Field label="Короткий зміст">
                       <span className="whitespace-pre-line">{appeal.summary ?? 'Не вказано'}</span>
                     </Field>
+                    <Field label="На розгляді у">
+                      {appeal.consideredById ? (
+                        <ExecutorAvatar
+                          id={appeal.consideredById}
+                          name={appeal.consideredByName ?? appeal.consideredBy ?? ''}
+                          withName
+                        />
+                      ) : (
+                        (appeal.consideredBy ?? 'Не вказано')
+                      )}
+                    </Field>
                     <Field label="Виконавець">
                       {appeal.executorId ? (
                         <ExecutorAvatar

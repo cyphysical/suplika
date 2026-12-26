@@ -34,6 +34,8 @@ describe.skipIf(testDatabaseUrl === '')('scan route', () => {
       executionTerm: null,
       docnetCitizenId: null,
       docnetExecutorId: null,
+      consideredBy: null,
+      docnetConsideredById: null,
       docnetQuestionGroupId: null,
       docnetQuestionId: null,
       docnetQuestionIds: null,

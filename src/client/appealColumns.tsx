@@ -64,6 +64,23 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
     meta: { title: 'Тип' },
   },
   {
+    id: 'consideredBy',
+    header: 'На розгляді у',
+    // As the executor: the person's avatar, or the post the appeal will go to, as DocNet captions it.
+    cell: ({ row }) =>
+      row.original.consideredById ? (
+        <ExecutorAvatar
+          id={row.original.consideredById}
+          name={row.original.consideredByName ?? row.original.consideredBy ?? ''}
+        />
+      ) : (
+        <span className="text-muted-foreground" title={row.original.consideredBy ?? undefined}>
+          {row.original.consideredBy ?? ''}
+        </span>
+      ),
+    meta: { className: 'max-w-56 truncate', title: 'На розгляді у' },
+  },
+  {
     id: 'executor',
     header: () => <FilterHeader column="executor" title="Виконавець" />,
     // The person's avatar, named in its tooltip; a position without a person, as DocNet captions it.

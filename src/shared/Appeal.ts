@@ -75,6 +75,30 @@ export class Appeal {
   @Fields.string({ dbName: 'executor_id', allowNull: true })
   executorId: string | null = null
 
+  /**
+   * Who the appeal is on consideration with (usually the head): the person who considered it, else the person it was
+   * sent to, as DocNet captions them; before it is sent, the post it will go to. Null when DocNet names nobody.
+   */
+  @Fields.string({ dbName: 'considered_by', allowNull: true })
+  consideredBy: string | null = null
+
+  /** The DocNet ID of that person; null while only a post, or nobody, is known. */
+  @Fields.number({
+    dbName: 'docnet_considered_by_id',
+    allowNull: true,
+    includeInApi: false,
+    // Null passes through as null; Remult's converter type has no room for it.
+    valueConverter: {
+      fieldTypeInDb: 'bigint',
+      fromDb: (v: string | number | null) => (v === null ? v : Number(v)) as number,
+    },
+  })
+  docnetConsideredById: number | null = null
+
+  /** Suplika's ID of that person as an executor; null when they are not stored. */
+  @Fields.string({ dbName: 'considered_by_id', allowNull: true })
+  consideredById: string | null = null
+
   /** The DocNet ID of the citizen DocNet links the appeal to; null when there is none. Stays on the server. */
   @Fields.number({
     dbName: 'docnet_citizen_id',
@@ -108,6 +132,13 @@ export class Appeal {
     sqlExpression: () => '(select e.full_name from executors e where e.id = appeals.executor_id)',
   })
   executorName: string | null = null
+
+  /** The full name of the person the appeal is on consideration with, while they are stored. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () => '(select e.full_name from executors e where e.id = appeals.considered_by_id)',
+  })
+  consideredByName: string | null = null
 
   /** The assigned citizen's full name, for the list. */
   @Fields.string({

@@ -55,6 +55,9 @@ export interface AppealRecord {
   docnetCitizenId: number | null
   /** The DocNet ID of the person executing the appeal. */
   docnetExecutorId: number | null
+  /** Who the appeal is on consideration with, as DocNet captions them, and their DocNet ID when a person is known. */
+  consideredBy: string | null
+  docnetConsideredById: number | null
   /** The DocNet IDs of the appeal's group of questions and main question. */
   docnetQuestionGroupId: number | null
   docnetQuestionId: number | null
@@ -226,7 +229,7 @@ export class Store {
       )
 
       const executorIds = [
-        ...new Set(appeals.flatMap((a) => (a.docnetExecutorId === null ? [] : [a.docnetExecutorId]))),
+        ...new Set(appeals.flatMap((a) => [a.docnetExecutorId, a.docnetConsideredById].filter((id) => id !== null))),
       ]
       const executors = new Map(
         executorIds.length === 0
@@ -243,6 +246,9 @@ export class Store {
           set: {
             docnetExecutorId: a.docnetExecutorId,
             executorId: a.docnetExecutorId === null ? null : (executors.get(a.docnetExecutorId) ?? null),
+            consideredBy: a.consideredBy,
+            docnetConsideredById: a.docnetConsideredById,
+            consideredById: a.docnetConsideredById === null ? null : (executors.get(a.docnetConsideredById) ?? null),
             docnetCitizenId: a.docnetCitizenId,
             ...(reassigned.has(a.docnetId)
               ? {}
@@ -352,6 +358,8 @@ export class Store {
       executionTerm: a.executionTerm,
       docnetCitizenId: a.docnetCitizenId,
       docnetExecutorId: a.docnetExecutorId,
+      consideredBy: a.consideredBy,
+      docnetConsideredById: a.docnetConsideredById,
       docnetQuestionGroupId: a.docnetQuestionGroupId,
       docnetQuestionId: a.docnetQuestionId,
       docnetQuestionIds: a.docnetQuestionIds,
@@ -455,6 +463,7 @@ export class Store {
     await this.#db.transaction(async (tx) => {
       const remult = new Remult(tx)
       await remult.repo(Appeal).updateMany({ where: { executorId: { $in: ids } }, set: { executorId: null } })
+      await remult.repo(Appeal).updateMany({ where: { consideredById: { $in: ids } }, set: { consideredById: null } })
       // Resolutions keep naming them, as text.
       for (const e of await remult.repo(Executor).find({ where: { id: { $in: ids } } })) {
         await remult

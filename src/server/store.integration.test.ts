@@ -16,6 +16,8 @@ const appeal = (docnetId: number, modifiedAt: string, extra: Partial<AppealRecor
   executionTerm: null,
   docnetCitizenId: null,
   docnetExecutorId: null,
+  consideredBy: null,
+  docnetConsideredById: null,
   docnetQuestionGroupId: null,
   docnetQuestionId: null,
   docnetQuestionIds: null,

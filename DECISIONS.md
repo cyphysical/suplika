@@ -144,6 +144,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   citizen's earlier appeals.
 - **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
   appeal's executor is DocNet's fact executor, else the one its resolution makes responsible.
+- **Each appeal shows who has it on consideration** (2026-12-26), from its main consideration task: the person who
+  considered it, else the person it was sent to, else (before it is sent) the post it will go to. Linked to Suplika's
+  executors like the appeal's executor.
 - **A resolution exists only with its appeal:** imported and refreshed with it, its whole tree replaced each time,
   deleted with it. Delegations hang under the executor entry they come from.
 - **Normalized references:** resolution executors point at Suplika's executors (everyone a resolution names is

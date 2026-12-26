@@ -54,6 +54,7 @@ function appealView(a: Appeal) {
     citizen: a.citizenName,
     executorId: a.executorId,
     executor: a.executor,
+    onConsiderationWith: a.consideredByName ?? a.consideredBy,
     executionTerm: a.executionTerm,
     questionGroup: a.questionGroupName,
     mainQuestion: a.questionName,
