@@ -26,9 +26,6 @@ export function pageContext(location: Location = window.location): PageContext {
   const params = new URLSearchParams(location.search)
   const listPage = Number(params.get('page')) || 1
   params.delete('page')
-  // A citizen opened over the page, by ?citizen=.
-  const citizen = params.get('citizen') ?? undefined
-  params.delete('citizen')
   const filters = Object.fromEntries(params)
   const url = path + location.search
   const list = (page: string): PageContext => ({
@@ -38,29 +35,22 @@ export function pageContext(location: Location = window.location): PageContext {
     ...(Object.keys(filters).length > 0 ? { filters } : {}),
   })
 
-  const base = describe()
-  return citizen === undefined
-    ? base
-    : { ...base, page: `${base.page}; поверх неї відкрито картку громадянина з його зверненнями`, citizenId: citizen }
-
-  function describe(): PageContext {
-    let m
-    if ((m = /^\/appeals\/([^/]+)\/request$/.exec(path)))
-      return { url, page: 'Сторінка запиту до постачальника щодо звернення', appealId: m[1] }
-    if ((m = /^\/appeals\/([^/]+)$/.exec(path))) {
-      const view = localStorage.getItem('suplika.appeal.view') ?? 'both'
-      return { url, page: 'Сторінка звернення', appealId: m[1], documentView: views[view] ?? view }
-    }
-    if ((m = /^\/citizens\/([^/]+)$/.exec(path)))
-      return { url, page: 'Сторінка громадянина з його зверненнями', citizenId: m[1] }
-    if ((m = /^\/executors\/([^/]+)$/.exec(path)))
-      return { url, page: 'Сторінка виконавця з його зверненнями', executorId: m[1] }
-    if (path === '/')
-      return list('Список звернень (filters.q — пошук за номером, громадянином, виконавцем, станом або типом)')
-    if (path === '/citizens')
-      return list('Список громадян (filters: q — пошук за ПІБ, адресою, телефоном, email; gender; region; locality)')
-    if (path === '/executors') return list('Список виконавців (filters.q — пошук)')
-    if (path === '/questions') return list('Групи питань та питання класифікатора DocNet')
-    return { url, page: 'Інша сторінка' }
+  let m
+  if ((m = /^\/appeals\/([^/]+)\/request$/.exec(path)))
+    return { url, page: 'Сторінка запиту до постачальника щодо звернення', appealId: m[1] }
+  if ((m = /^\/appeals\/([^/]+)$/.exec(path))) {
+    const view = localStorage.getItem('suplika.appeal.view') ?? 'both'
+    return { url, page: 'Сторінка звернення', appealId: m[1], documentView: views[view] ?? view }
   }
+  if ((m = /^\/citizens\/([^/]+)$/.exec(path)))
+    return { url, page: 'Сторінка громадянина з його зверненнями', citizenId: m[1] }
+  if ((m = /^\/executors\/([^/]+)$/.exec(path)))
+    return { url, page: 'Сторінка виконавця з його зверненнями', executorId: m[1] }
+  if (path === '/')
+    return list('Список звернень (filters.q — пошук за номером, громадянином, виконавцем, станом або типом)')
+  if (path === '/citizens')
+    return list('Список громадян (filters: q — пошук за ПІБ, адресою, телефоном, email; gender; region; locality)')
+  if (path === '/executors') return list('Список виконавців (filters.q — пошук)')
+  if (path === '/questions') return list('Групи питань та питання класифікатора DocNet')
+  return { url, page: 'Інша сторінка' }
 }

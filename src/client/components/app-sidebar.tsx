@@ -1,5 +1,5 @@
 import { ChevronRightIcon, FileTextIcon, TagsIcon, UserCogIcon, UsersIcon } from 'lucide-react'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -17,21 +17,10 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 
-/**
- * Suplika's sections, in the order the sidebar lists them, with the paths that belong to each. A hidden one is not in
- * the sidebar but still names its pages in the header.
- */
-export const sections: {
-  title: string
-  url: string
-  icon: ReactNode
-  paths: string[]
-  group?: string
-  hidden?: boolean
-}[] = [
+/** Suplika's sections, in the order the sidebar lists them, with the paths that belong to each. */
+export const sections = [
   { title: 'Звернення', url: '/', icon: <FileTextIcon />, paths: ['/', '/appeals'] },
-  // Citizens are reached from their appeals; their list was not needed on its own (2026-12-26).
-  { title: 'Громадяни', url: '/citizens', icon: <UsersIcon />, paths: ['/citizens'], hidden: true },
+  { title: 'Громадяни', url: '/citizens', icon: <UsersIcon />, paths: ['/citizens'] },
   { title: 'Виконавці', url: '/executors', icon: <UserCogIcon />, paths: ['/executors'], group: 'Адміністрування' },
   {
     title: 'Групи питань та питання',
@@ -43,7 +32,7 @@ export const sections: {
 ]
 
 /** The sidebar's groups in order: the main sections without a title at the top, then the titled ones at the bottom. */
-const groups = [...new Set(sections.filter((s) => !s.hidden).map((s) => s.group))]
+const groups = [...new Set(sections.map((s) => s.group))]
 
 /** The section a path belongs to, if any. */
 export function sectionOf(pathname: string) {
@@ -112,7 +101,7 @@ function SectionGroup({
   const menu = (
     <SidebarMenu>
       {sections
-        .filter((s) => s.group === group && !s.hidden)
+        .filter((s) => s.group === group)
         .map((s) => (
           <SidebarMenuItem key={s.url}>
             <SidebarMenuButton asChild tooltip={s.title} isActive={s === current}>

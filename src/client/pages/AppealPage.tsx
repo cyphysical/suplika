@@ -1,4 +1,3 @@
-import { CitizenLink } from '@/citizenDialog'
 import {
   ArrowLeftIcon,
   Columns2Icon,
@@ -35,6 +34,7 @@ import { errorText } from '@/errors'
 import { appealChanged, textRecognized } from '@/assistant/events'
 import { Appeal } from '../../shared/Appeal'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
+import { EntityLink } from '@/components/EntityLink'
 
 const repo = remult.repo(Appeal)
 
@@ -156,7 +156,7 @@ export function AppealPage() {
                     <Field label="Громадянин">
                       <div className="flex items-center gap-1">
                         {appeal.citizenId ? (
-                          <CitizenLink id={appeal.citizenId}>{appeal.citizenName}</CitizenLink>
+                          <EntityLink to={`/citizens/${appeal.citizenId}`}>{appeal.citizenName}</EntityLink>
                         ) : (
                           <span className="text-muted-foreground">Невідомий</span>
                         )}
