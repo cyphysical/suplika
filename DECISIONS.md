@@ -162,6 +162,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   written-to or found in DocNet. The letter lives in the page until it is downloaded or created in DocNet; nothing is
   stored. Its text is the template of the department's requests (two sent requests read, 2026-12-26): the same in
   every request but for those fields, so the model picks the provider and opens the letter rather than writing it.
+- **«Створити в DocNet» on the request page creates the request as executors do now** (2026-12-26): an unsigned
+  outgoing document (state NEW) of kind `02out_zvg`, the year's journal as the latest request's, linked to the appeal
+  (`toDocumentID`), made by the appeal's executor's post and department, the note «запит <номер>», the letter as its
+  file (uploaded with `setDocument`, rendered on the server from the page's letter), and the provider as addressee,
+  sent the way the department last sent that provider a request (СЕВ ОВВ, `govUA`, or post when never). The executor
+  sends it for signing in DocNet (`startReconciliation` with a signing stage); signing registers it and DocNet sends
+  it. A planned write: it refuses if the appeal's state or its outgoing documents changed since the dialog opened.
 - **Letters are rendered as PDF on Suplika's server,** with pdfkit, in the department's form and Tinos (Times New
   Roman's metrics), because DocNet holds every request's letter as PDF (8,438 of 8,438) and executors today write it in
   Word and upload a PDF. The emblem is missing until we have the image; DocNet adds the registration mark.
@@ -202,10 +209,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   Suplika included.
 - **Batch resolutions from the chat:** several appeals in one confirmation.
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
-- **Creating the request in DocNet,** as executors do now: an unsigned outgoing document of kind `02out_zvg` linked to
-  the appeal (`toDocumentID`), the letter as its document, the provider as addressee sent through СЕВ ОВВ (`govUA`) or
-  by post, the executor and the signer; the head signs in DocNet, which registers and sends it. A planned write with a
-  confirmation, like the others.
+- **Sending a created request for signing from Suplika:** the signing stage with the head (`doc_recstage` of kind
+  SIGN, `doc_recparticipant`) and `startReconciliation`; and creating a request from the chat with the letter as the
+  page has it.
 - **Requests beyond the template:** questions specific to the complaint written by the model, and requests to the
   technical body for measurements, once the department describes its rules for them.
 - **Measure the assistant's classification** against the department's labels: all 16,201 appeals on the test server

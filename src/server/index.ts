@@ -39,7 +39,7 @@ import { Store } from './store.js'
 import { DocnetActions } from './docnetActions.js'
 import { DocnetLookups } from './docnetLookups.js'
 import { DocnetWriter } from '../docnet/docnetWriter.js'
-import { letterRoutes } from './letters.js'
+import { letterRoutes, renderRequest } from './letters.js'
 import { ProviderRequests } from './providerRequests.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
@@ -74,8 +74,19 @@ async function main(): Promise<void> {
   const importer = new Importer(client, store, { pageSize: s.pageSize, log, now: () => new Date() })
   ImportController.importer = importer
   // Writes to DocNet happen only on a person's confirmation in the chat, and only when SUPLIKA_DOCNET_WRITES allows.
+  const require = createRequire(import.meta.url)
+  const fonts = {
+    regular: require.resolve('@expo-google-fonts/tinos/400Regular/Tinos_400Regular.ttf'),
+    bold: require.resolve('@expo-google-fonts/tinos/700Bold/Tinos_700Bold.ttf'),
+  }
   const actions = s.docnetWrites
-    ? new DocnetActions(new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }), store, importer, log)
+    ? new DocnetActions(
+        new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
+        store,
+        importer,
+        log,
+        (letter) => renderRequest(letter, fonts),
+      )
     : undefined
   DocnetController.actions = actions
   const scans = new Scans(client, store, log)
@@ -91,11 +102,6 @@ async function main(): Promise<void> {
     )
 
   ProvidersController.api = new ProviderRequests(client, db, store, scans, log)
-  const require = createRequire(import.meta.url)
-  const fonts = {
-    regular: require.resolve('@expo-google-fonts/tinos/400Regular/Tinos_400Regular.ttf'),
-    bold: require.resolve('@expo-google-fonts/tinos/700Bold/Tinos_700Bold.ttf'),
-  }
 
   const clientDir = path.resolve(import.meta.dirname, '../client')
   const app = createApp({

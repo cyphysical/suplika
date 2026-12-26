@@ -1,9 +1,16 @@
 import { BackendMethod } from 'remult'
+import type { RequestLetter } from './ProvidersController.js'
 
 /** What the controller needs from the server. The server's DocnetActions implements it. */
 export interface DocnetWritesApi {
-  plan(planId: string, appealId: string, change: { kind: 'registration' }): Promise<void>
+  plan(planId: string, appealId: string, change: { kind: 'registration' } | { kind: 'request' }): Promise<void>
   register(planId: string, appealId: string): Promise<{ regNumber?: string; state: string }>
+  createRequest(
+    planId: string,
+    appealId: string,
+    providerId: string,
+    letter: RequestLetter,
+  ): Promise<{ draftNumber?: string; sentBy: 'govUA' | 'MAIL' }>
 }
 
 /**
@@ -22,6 +29,29 @@ export class DocnetController {
   @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'docnet' })
   static async planRegistration(planId: string, appealId: string): Promise<void> {
     return actions().plan(planId, appealId, { kind: 'registration' })
+  }
+
+  /**
+   * Plans creating a request to a provider about the appeal under planId, a new ID the screen makes, when it asks for
+   * confirmation: records the appeal's state and the outgoing documents about it.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'docnet' })
+  static async planRequest(planId: string, appealId: string): Promise<void> {
+    return actions().plan(planId, appealId, { kind: 'request' })
+  }
+
+  /**
+   * Creates the request in DocNet as planned: the letter as PDF in an unsigned outgoing document addressed to the
+   * provider, for the executor to send for signing in DocNet. Returns the draft's number and how it will be sent.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'docnet' })
+  static async createRequest(
+    planId: string,
+    appealId: string,
+    providerId: string,
+    letter: RequestLetter,
+  ): Promise<{ draftNumber?: string; sentBy: 'govUA' | 'MAIL' }> {
+    return actions().createRequest(planId, appealId, providerId, letter)
   }
 
   /** Registers the appeal in DocNet as planned, and returns the number and state DocNet gave it. */

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, DownloadIcon, RotateCcwIcon, SearchIcon, SendIcon } from 'lucide-react'
+import { ArrowLeftIcon, DownloadIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { remult } from 'remult'
@@ -13,6 +13,7 @@ import { freshSeconds, useRefreshOnOpen } from '@/refreshOnOpen'
 import { Appeal } from '../../shared/Appeal'
 import { Provider } from '../../shared/Provider'
 import { ProvidersController, type RequestLetter } from '../../shared/ProvidersController'
+import { CreateRequestButton } from './CreateRequestButton'
 
 /** How long the page waits after the last edit before rendering the PDF again, in milliseconds. */
 const renderDelay = 600
@@ -30,7 +31,7 @@ async function renderPdf(letter: RequestLetter): Promise<Blob> {
 
 /**
  * A request to a provider about an appeal: the department's standard letter, filled from the appeal, to edit beside its
- * PDF. The letter lives in the page until it is saved as a PDF; creating it in DocNet comes next. The provider comes
+ * PDF. The letter lives in the page until it is downloaded or created in DocNet as an unsigned outgoing document. The provider comes
  * from the address (?provider=, as the assistant opens it) or is picked here.
  */
 export function RequestPage() {
@@ -178,9 +179,12 @@ export function RequestPage() {
                       <DownloadIcon /> Завантажити PDF
                     </a>
                   </Button>
-                  <Button disabled title="Наступний крок: вихідний документ у DocNet, на підпис">
-                    <SendIcon /> Створити в DocNet
-                  </Button>
+                  <CreateRequestButton
+                    appealId={id}
+                    providerId={providerId}
+                    letter={letter}
+                    regNumber={appeal?.regNumber}
+                  />
                 </div>
               </>
             )}

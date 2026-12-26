@@ -238,6 +238,11 @@ export class Store {
     })
   }
 
+  /** The DocNet ID of the stored provider with this Suplika ID. */
+  async providerDocnetId(id: string): Promise<number | undefined> {
+    return (await new Remult(this.#db).repo(Provider).findId(id))?.docnetId
+  }
+
   /** Of the stored appeals with these Suplika IDs, those last read from DocNet before the given time. */
   async appealsImportedBefore(ids: string[], before: Date): Promise<string[]> {
     if (ids.length === 0) return []

@@ -89,6 +89,43 @@ export async function getDocument(
   return resp.body
 }
 
+/**
+ * Uploads a file to the temporary store of a record's file attribute with POST /setDocument, as DocNet's client does
+ * before an insert or update, and returns the metadata to assign to the attribute in that insert or update, as JSON.
+ * The record need not exist yet: its ID comes from addnew.
+ */
+export async function setDocument(
+  conn: Conn,
+  ref: DocumentRef & { origName: string },
+  content: Uint8Array,
+  signal?: AbortSignal,
+): Promise<string> {
+  const q = new URLSearchParams({
+    entity: ref.entity,
+    attribute: ref.attribute,
+    id: String(ref.id),
+    origName: ref.origName,
+  })
+  const resp = await conn.fetch(`${conn.baseUrl}/setDocument?${q}`, {
+    method: 'POST',
+    headers: { Authorization: conn.authorization, 'Content-Type': 'application/octet-stream' },
+    body: content,
+    signal,
+  })
+  const text = await resp.text()
+  if (!resp.ok) throw errorFromResponse(resp.status, text)
+  let answer: { success?: boolean; result?: unknown }
+  try {
+    answer = JSON.parse(text) as typeof answer
+  } catch {
+    throw new Error(`unitybase: setDocument ${ref.entity}.${ref.attribute} ${ref.id}: not JSON: ${text.slice(0, 200)}`)
+  }
+  if (!answer.result || typeof answer.result !== 'object') {
+    throw new Error(`unitybase: setDocument ${ref.entity}.${ref.attribute} ${ref.id}: no file metadata`)
+  }
+  return JSON.stringify(answer.result)
+}
+
 /** Checks content against the size and MD5 in meta, and throws an IntegrityError on a mismatch. */
 export function verifyFile(content: Uint8Array, meta: Pick<FileMeta, 'size' | 'md5'>): void {
   if (content.length !== meta.size) {

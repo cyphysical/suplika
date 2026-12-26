@@ -1,4 +1,4 @@
-import { Conn, type Row } from './unitybase/index.js'
+import { Conn, setDocument, type Row } from './unitybase/index.js'
 import type { DocnetConfig } from './appeals.js'
 
 /** An executor's role in a resolution, as DocNet's execRole names it. */
@@ -75,6 +75,34 @@ export function repeatCode(coverCorrespID: unknown, previous: Row[]): string {
 }
 
 /** A write DocNet refused, or one the appeal's state does not allow; the message says why, in Ukrainian. */
+/** A request to a provider as Suplika creates it in DocNet: an unsigned outgoing document about an appeal. */
+export interface ProviderRequestDraft {
+  appealId: number
+  /** The provider: an organization in DocNet's directory. */
+  providerId: number
+  /** The executor who prepared it: a person in DocNet; their post and department become the document's. */
+  executorId: number
+  /** The letter, as PDF. */
+  pdf: Uint8Array
+  fileName: string
+  /** The short note DocNet shows for the document, as the department writes it: «запит П-7». */
+  note: string
+  /** The letter's pages. */
+  pages: number
+}
+
+/** What a request's plan records: the appeal's state and the outgoing documents about it. */
+export interface ExpectedRequests {
+  appealState: string
+  outgoingIds: number[]
+}
+
+/** DocNet's document kind of the department's requests to providers, «Запит до операторів ЗВГ». */
+const requestKind = '02out_zvg'
+
+/** DocNet's delivery ways for a request: СЕВ ОВВ, or post. */
+const deliveryWays = { govUA: '0025', MAIL: '0003' } as const
+
 export class DocnetWriteError extends Error {
   override name = 'DocnetWriteError'
 }
@@ -193,6 +221,166 @@ export class DocnetWriter {
       .select(signal)
     if (rows[0] === undefined) throw new DocnetWriteError('Звернення в DocNet не знайдено або немає доступу')
     return Object.fromEntries(attrs.map((a) => [a, rows[0]![a] ?? null]))
+  }
+
+  /** Reads the appeal's state and the outgoing documents about it, as a request's plan records them. */
+  async requestsSnapshot(appealId: number, signal?: AbortSignal): Promise<ExpectedRequests> {
+    const { mi_wfState } = await this.snapshot(appealId, ['mi_wfState'], signal)
+    return { appealState: String(mi_wfState), outgoingIds: await this.#outgoingAbout(appealId, signal) }
+  }
+
+  /**
+   * Creates a request to a provider about the appeal as an unsigned outgoing document (state NEW), filled as the
+   * department's own requests are (2026-12-26): kind «Запит до операторів ЗВГ», the year's journal, linked to the
+   * appeal, made by the executor's post and department, the letter as its file, and the provider as its addressee, sent
+   * the way the department last sent this provider a request (СЕВ ОВВ or post; post if never). The executor sends it
+   * for signing in DocNet, which registers and sends it once signed. Refuses if the appeal's state or its outgoing
+   * documents changed since the plan. Returns the draft's number DocNet gives before registration.
+   */
+  async createRequest(
+    draft: ProviderRequestDraft,
+    expected: ExpectedRequests,
+    signal?: AbortSignal,
+  ): Promise<{ draftNumber?: string; sentBy: 'govUA' | 'MAIL' }> {
+    const now = await this.requestsSnapshot(draft.appealId, signal)
+    if (now.appealState !== expected.appealState) {
+      throw new DocnetConflictError(
+        'У DocNet стан звернення змінився після того, як запит було підготовлено; нічого не створено',
+      )
+    }
+    if (JSON.stringify(now.outgoingIds) !== JSON.stringify(expected.outgoingIds)) {
+      throw new DocnetConflictError(
+        'У DocNet до звернення з’явився чи зник вихідний документ після того, як запит було підготовлено; перегляньте їх і підготуйте запит ще раз',
+      )
+    }
+
+    const kindId = await this.#idByCode('doc_kind', requestKind, 'виду документа', signal)
+    const [latest] = await this.#conn
+      .repository('doc_outdoc')
+      .attrs('docJournalVolumeID')
+      .where('docKindID', 'equal', kindId)
+      .orderByDesc('ID')
+      .limit(1)
+      .select(signal)
+    if (!latest?.docJournalVolumeID) throw new DocnetWriteError('У DocNet не знайдено журналу для запитів')
+
+    const post = await this.#postOf(draft.executorId, signal)
+    if (post === undefined) throw new DocnetWriteError('Виконавець не має чинної посади в DocNet')
+    const department = await this.#departmentOf(post.staffUnitId, signal)
+
+    const [provider] = await this.#conn
+      .repository('cdn_organization')
+      .attrs('ID', 'name', 'fullName', 'addrText')
+      .where('ID', 'equal', draft.providerId)
+      .select(signal)
+    if (provider === undefined) throw new DocnetWriteError('Постачальника не знайдено в довіднику DocNet')
+    const providerName = String(provider.fullName || provider.name || '')
+    const [last] = await this.#conn
+      .repository('doc_addresses')
+      .attrs('sendingType')
+      .where('correspID', 'equal', draft.providerId)
+      .where('docID.docKindID', 'equal', kindId)
+      .orderByDesc('ID')
+      .limit(1)
+      .select(signal)
+    const sentBy = last?.sendingType === 'govUA' ? 'govUA' : 'MAIL'
+    const wayId = await this.#idByCode('doc_deliveryway', deliveryWays[sentBy], 'способу надсилання', signal)
+
+    const defaults = [
+      'ID',
+      'borderUnitID',
+      'caption',
+      'regType',
+      'urgent',
+      'isDispTitle',
+      'isDispLinks',
+      'isDispKind',
+      'isAddRespRow',
+      'controlLevel',
+      'interimResponse',
+      'withExecution',
+      'version',
+    ]
+    const added = await this.#conn.run({ entity: 'doc_outdoc', method: 'addnew', fieldList: defaults }, signal)
+    const values = added.resultData?.data?.[0] ?? []
+    const id = values[0]
+    if (typeof id !== 'number') throw new DocnetWriteError('DocNet не видав ID для нового вихідного документа')
+    const fields = Object.fromEntries(defaults.map((f, i) => [f, values[i]]).filter(([, v]) => v !== null))
+
+    let document: string
+    try {
+      document = await setDocument(
+        this.#conn,
+        { entity: 'doc_outdoc', attribute: 'document', id, origName: draft.fileName },
+        draft.pdf,
+        signal,
+      )
+    } catch (err) {
+      throw new DocnetWriteError(`DocNet не прийняв файл листа: ${(err as Error).message}`)
+    }
+
+    try {
+      await this.#conn.run(
+        {
+          entity: 'doc_outdoc',
+          method: 'insert',
+          fieldList: ['ID'],
+          execParams: {
+            ...fields,
+            ID: id,
+            docType: 'SIMPLE',
+            docKindID: kindId,
+            docJournalVolumeID: latest.docJournalVolumeID,
+            toDocumentID: draft.appealId,
+            linkType: 'info',
+            makeExecutorID: post.postId,
+            makeDepartmentID: department,
+            respDepartmentID: department,
+            docDeliveryWayID: wayId,
+            textCaption: draft.note,
+            sheets: String(draft.pages),
+            pages: String(draft.pages),
+            copies: '1',
+            allowManualAttach: 1,
+            addressees: providerName,
+            document,
+          },
+        },
+        signal,
+      )
+    } catch (err) {
+      throw new DocnetWriteError(`DocNet не створив вихідний документ: ${(err as Error).message}`)
+    }
+
+    try {
+      await this.#conn.run(
+        {
+          entity: 'doc_addresses',
+          method: 'insert',
+          fieldList: ['ID'],
+          execParams: {
+            docID: id,
+            correspID: draft.providerId,
+            caption: providerName,
+            addrText: [providerName, provider.addrText].filter(Boolean).join('\n'),
+            sendingType: sentBy,
+            isSendAttach: 1,
+          },
+        },
+        signal,
+      )
+    } catch (err) {
+      // A request without its addressee is of no use; the draft goes, so the executor can try again.
+      await this.#conn.run({ entity: 'doc_outdoc', method: 'delete', execParams: { ID: id } }, signal).catch(() => {})
+      throw new DocnetWriteError(`DocNet не додав адресата до запиту: ${(err as Error).message}`)
+    }
+
+    const [made] = await this.#conn
+      .repository('doc_outdoc')
+      .attrs('draftNumber')
+      .where('ID', 'equal', id)
+      .select(signal)
+    return { draftNumber: typeof made?.draftNumber === 'string' ? made.draftNumber : undefined, sentBy }
   }
 
   /** Reads the appeal's resolutions, as a draft resolution's plan records them. */
@@ -680,6 +868,34 @@ export class DocnetWriter {
   }
 
   /** The integration account's own permanent post, which DocNet records as the maker. */
+  /** The department a staff unit belongs to, walking up DocNet's structure. */
+  async #departmentOf(staffUnitId: number, signal?: AbortSignal): Promise<number> {
+    let unit = staffUnitId
+    for (let depth = 0; depth < 6; depth++) {
+      const [row] = await this.#conn
+        .repository('org_unit')
+        .attrs('ID', 'parentID', 'parentID.unitType')
+        .where('ID', 'equal', unit)
+        .select(signal)
+      const parent = row?.parentID
+      if (typeof parent !== 'number') break
+      if (row!['parentID.unitType'] === 'DEP') return parent
+      unit = parent
+    }
+    throw new DocnetWriteError('У DocNet не знайдено відділу виконавця')
+  }
+
+  /** The IDs of the outgoing documents about the appeal, sorted. */
+  async #outgoingAbout(appealId: number, signal?: AbortSignal): Promise<number[]> {
+    const rows = await this.#conn
+      .repository('doc_outdoc')
+      .attrs('ID')
+      .where('toDocumentID', 'equal', appealId)
+      .limit(1000)
+      .select(signal)
+    return sortedIds(rows)
+  }
+
   async #ownPost(signal?: AbortSignal): Promise<number | undefined> {
     const users = await this.#conn
       .repository('uba_user')
