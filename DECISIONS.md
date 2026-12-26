@@ -236,6 +236,10 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
+- **An empty chat offers requests for the page open** (2026-12-26): what the assistant can do there and a few
+  requests its tools answer. On an appeal's page they follow the department's order from the appeal's state: a new
+  one gets its citizen, classification and registration; one under consideration, its resolution; one in execution,
+  its request to the provider.
 
 ## Planned
 

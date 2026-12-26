@@ -26,14 +26,11 @@ import {
 } from '@/components/ui/message-scroller'
 import { assistantState, assistantTransport } from './assistantTransport'
 import { plannedTools, type ToolName } from './tools'
-
-/** Requests to start from, shown in an empty chat. */
-const suggestions = [
-  'Скільки звернень у Супліці за кожним станом?',
-  'Які звернення зареєстровано за останній тиждень?',
-  'Знайди громадянина за прізвищем і покажи його звернення',
-  'У якого виконавця найбільше звернень?',
-]
+import { pageContext } from './pageContext'
+import { suggestionsFor } from './suggestions'
+import { useLocation } from 'react-router'
+import { remult } from 'remult'
+import { Appeal } from '../../shared/Appeal'
 
 /**
  * The current conversation, kept while the tab is open: closing the panel or changing pages does not end it. The
@@ -222,16 +219,35 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** An empty chat: what the assistant can do on the page now open, and requests to start from. */
 function Empty({ onPick }: { onPick: (text: string) => void }) {
+  const location = useLocation()
+  const page = pageContext(location as unknown as Location)
+  // An appeal's state decides its next step, so its page offers that step.
+  const [state, setState] = useState<{ appealId: string; state: string }>()
+  useEffect(() => {
+    if (!page.appealId) return
+    let current = true
+    const appealId = page.appealId
+    remult
+      .repo(Appeal)
+      .findId(appealId)
+      .then((a) => current && a && setState({ appealId, state: a.state }))
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [page.appealId])
+  const { hint, requests } = suggestionsFor(page, state?.appealId === page.appealId ? state?.state : undefined)
   return (
     <div className="flex flex-col gap-4 py-6">
       <div className="space-y-1 text-center">
         <BotIcon className="mx-auto size-8 text-muted-foreground" />
         <p className="font-medium">Чим допомогти?</p>
-        <p className="text-sm text-muted-foreground">Попросіть знайти, імпортувати чи змінити звернення й громадян.</p>
+        <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
       <div className="flex flex-col gap-2">
-        {suggestions.map((s) => (
+        {requests.map((s) => (
           <button
             key={s}
             type="button"

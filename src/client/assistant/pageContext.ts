@@ -36,6 +36,8 @@ export function pageContext(location: Location = window.location): PageContext {
   })
 
   let m
+  if ((m = /^\/appeals\/([^/]+)\/request$/.exec(path)))
+    return { url, page: 'Сторінка запиту до постачальника щодо звернення', appealId: m[1] }
   if ((m = /^\/appeals\/([^/]+)$/.exec(path))) {
     const view = localStorage.getItem('suplika.appeal.view') ?? 'both'
     return { url, page: 'Сторінка звернення', appealId: m[1], documentView: views[view] ?? view }
@@ -49,5 +51,6 @@ export function pageContext(location: Location = window.location): PageContext {
   if (path === '/citizens')
     return list('Список громадян (filters: q — пошук за ПІБ, адресою, телефоном, email; gender; region; locality)')
   if (path === '/executors') return list('Список виконавців (filters.q — пошук)')
+  if (path === '/questions') return list('Групи питань та питання класифікатора DocNet')
   return { url, page: 'Інша сторінка' }
 }
