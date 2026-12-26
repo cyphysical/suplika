@@ -1,10 +1,10 @@
 import { Chat, useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
-import { ResolutionApproval } from '@/assistant/Approval'
+import { ClassificationApproval, ResolutionApproval } from '@/assistant/Approval'
 import { toolEvents } from '@/assistant/events'
 import { Pending } from '@/assistant/Pending'
 import { ArrowUpIcon, BotIcon, SquareIcon, SquarePenIcon, WrenchIcon, XIcon } from 'lucide-react'
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { errorText } from '@/errors'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
@@ -234,6 +234,20 @@ function Empty({ onPick }: { onPick: (text: string) => void }) {
   )
 }
 
+/** The card each tool that changes DocNet shows for the person to confirm, by tool name. */
+const approvalCards: Record<
+  string,
+  | ((props: { input: unknown; decided: boolean | undefined; onDecide: (approved: boolean) => void }) => ReactNode)
+  | undefined
+> = {
+  create_resolution_in_docnet: ({ input, ...rest }) => (
+    <ResolutionApproval input={input as Parameters<typeof ResolutionApproval>[0]['input']} {...rest} />
+  ),
+  set_appeal_classification_in_docnet: ({ input, ...rest }) => (
+    <ClassificationApproval input={input as Parameters<typeof ClassificationApproval>[0]['input']} {...rest} />
+  ),
+}
+
 function ChatMessage({
   message,
   onDecide,
@@ -261,14 +275,14 @@ function ChatMessage({
         {message.parts.map((p, i) => {
           if (p.type === 'dynamic-tool')
             return <ToolCall key={i} name={p.toolName} input={p.input} state={p.state} preview />
-          if (isToolUIPart(p) && getToolName(p) === 'create_resolution_in_docnet' && p.approval)
+          if (isToolUIPart(p) && p.approval && approvalCards[getToolName(p)])
             return (
               <div key={i} className="space-y-2">
-                <ResolutionApproval
-                  input={p.input as Parameters<typeof ResolutionApproval>[0]['input']}
-                  decided={p.state === 'approval-requested' ? undefined : p.approval.approved}
-                  onDecide={(approved) => onDecide(p.approval!.id, approved)}
-                />
+                {approvalCards[getToolName(p)]!({
+                  input: p.input,
+                  decided: p.state === 'approval-requested' ? undefined : p.approval.approved,
+                  onDecide: (approved) => onDecide(p.approval!.id, approved),
+                })}
                 {(p.state === 'output-available' || p.state === 'output-error') && (
                   <ToolCall
                     name={getToolName(p)}

@@ -4,7 +4,7 @@ import { Appeal } from '../shared/Appeal.js'
 import { Citizen } from '../shared/Citizen.js'
 import { Executor } from '../shared/Executor.js'
 import { Question, QuestionGroup } from '../shared/Question.js'
-import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/resolutionWriter.js'
+import { DocnetWriteError, execRoles, type ExecRole } from '../docnet/docnetWriter.js'
 import { AppealTextError, type AppealText, type AppealTexts } from './appealTexts.js'
 import type { DocnetActions } from './docnetActions.js'
 
@@ -51,6 +51,9 @@ function appealView(a: Appeal) {
     executorId: a.executorId,
     executor: a.executor,
     executionTerm: a.executionTerm,
+    questionGroup: a.questionGroupName,
+    question: a.questionName,
+    summary: a.summary,
     modifiedInDocNet: a.modifiedAt.toISOString(),
     hasScan: a.scanStored,
   }
@@ -398,6 +401,43 @@ export function assistantTools(
               createdInDocNet: true,
               state: 'Проєкт, не підписано',
               responsibleSet: made.responsibleSet,
+            }
+          } catch (err) {
+            if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }
+            throw err
+          }
+        },
+      }),
+
+      set_appeal_classification_in_docnet: tool({
+        description:
+          'Змінити в DocNet класифікацію звернення: групу питань, питання і, за потреби, «Короткий зміст». Записує в DocNet, тому виконується лише після того, як користувач підтвердить його в чаті. Спершу прочитай звернення (get_appeal, текст документа) і класифікатор (get_question_classifier), порівняй із поточною класифікацією, поясни словами, що й чому змінити, і лише тоді викликай. Коди бери з get_question_classifier; питання має належати до групи. «Короткий зміст» передавай, лише якщо його треба змінити: він починається з підпитання, як-от «МЗ_0301_3_01_Незгода зі зняттям коштів з ОР», і далі може мати суть звернення.',
+        inputSchema: jsonSchema<{ id: string; groupCode: string; questionCode: string; summary?: string }>({
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'ID звернення в Супліці' },
+            groupCode: { type: 'string', description: 'Код групи питань, наприклад «030»' },
+            questionCode: { type: 'string', description: 'Код питання, наприклад «0301»' },
+            summary: { type: 'string', description: 'Новий «Короткий зміст»; без нього лишається поточний' },
+          },
+          required: ['id', 'groupCode', 'questionCode'],
+          additionalProperties: false,
+        }),
+        needsApproval: true,
+        execute: async ({ id, groupCode, questionCode, summary }) => {
+          try {
+            await actions.setClassification(id, {
+              groupCode: groupCode.trim(),
+              questionCode: questionCode.trim(),
+              summary: summary?.trim() || undefined,
+            })
+            const after = await appeals.findId(id)
+            return {
+              appealId: id,
+              changedInDocNet: true,
+              questionGroup: after?.questionGroupName,
+              question: after?.questionName,
+              summary: after?.summary,
             }
           } catch (err) {
             if (err instanceof DocnetWriteError) return { appealId: id, error: err.message }

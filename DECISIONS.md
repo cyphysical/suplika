@@ -44,7 +44,11 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   temporary resolution holds the executors (each a post: staff unit plus the person's place on it), and
   `createResolutionProjects` makes the unsigned draft from it and removes the temporary one. The signer is whoever
   considers the appeal; the maker, the integration account's post. DocNet drops the responsible mark, so it is set
-  again afterwards. All writes live in one class, apart from the reading client.
+  again afterwards. All writes live in one class (`DocnetWriter`), apart from the reading client.
+- **A classification is written as DocNet's appeal card does it:** group and main question by code, the question
+  checked to belong to the group, the main question replacing the previous one in the appeal's list of questions
+  (`docThemeManyID`), «Короткий зміст» only when given. The appeal is locked (`Temp`) for the update, so a card open
+  in DocNet makes the write fail rather than be overwritten.
 
 ## Data
 
@@ -61,8 +65,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   assistant writes other values on request.
 - **DocNet's classifier of appeals' questions is copied into Suplika whole** (2026-12-26): groups (`doc_themegroup`) and
   the questions DocNet offers for appeals (`doc_theme`), each question's subtopics kept as DocNet's text, one per line.
-  It is small (30 groups, 49 questions), so one refresh reads it all and makes Suplika's copy equal DocNet's. Appeals'
-  own classification is not imported yet.
+  It is small (30 groups, 49 questions), so one refresh reads it all and makes Suplika's copy equal DocNet's.
+- **Appeals bring their classification:** the group (`applTheme`), the main question (`docThemeID`) and «Короткий
+  зміст» (`shortText`). Suplika keeps DocNet's IDs and shows names from its copy of the classifier.
 - **An entry DocNet deleted is removed from Suplika's copy on the next refresh,** while nothing in Suplika refers to
   it. DocNet deletes softly (`mi_deleteDate`) and hides deleted entries: 40 groups of an earlier edition were deleted in
   2018 and replaced under the same codes. Retired questions were instead kept with «-» before the code. A refresh that
@@ -117,8 +122,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   which a conversation with tool calls exceeds. To revisit.
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
   recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
-  (the AI SDK's `needsApproval`), and `get_question_classifier`, to suggest an appeal's group, question and subtopic
-  from its text; conversations persist. The tools are to move into the MCP server.
+  (the AI SDK's `needsApproval`), `get_question_classifier`, and `set_appeal_classification_in_docnet`, also on
+  approval, so the assistant can check an appeal's classification against its text and correct it; conversations
+  persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
 
@@ -128,9 +134,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   Suplika included.
 - **Batch resolutions from the chat:** several appeals in one confirmation.
 - **Changing or deleting an unsigned draft in DocNet** through the chat, also on confirmation.
-- **Classification:** import each appeal's group, question and «Короткий зміст» to show them and to measure the
-  assistant's suggestions against the department's labels (all 16,201 appeals on the test server are classified);
-  then write the classification to DocNet on confirmation.
+- **Measure the assistant's classification** against the department's labels: all 16,201 appeals on the test server
+  are classified.
 - **The import listing should also find appeals whose resolutions changed** in the period.
 - **A deadlines view** once tracking terms matters.
 - **Login and roles, deferred (2026-12-25):** no login yet. Direction: log in with the person's digital certificate

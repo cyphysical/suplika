@@ -34,7 +34,7 @@ import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
 import { DocnetActions } from './docnetActions.js'
-import { ResolutionWriter } from '../docnet/resolutionWriter.js'
+import { DocnetWriter } from '../docnet/docnetWriter.js'
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`)
 
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
   // Writes to DocNet happen only on a person's confirmation in the chat, and only when SUPLIKA_DOCNET_WRITES allows.
   const actions = s.docnetWrites
     ? new DocnetActions(
-        new ResolutionWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
+        new DocnetWriter({ baseUrl: s.docnetBaseUrl, user: s.docnetUser, fetch }),
         store,
         importer,
         log,

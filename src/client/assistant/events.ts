@@ -14,4 +14,5 @@ export const appealChanged = 'suplika:appeal-changed'
 export const toolEvents: Record<string, string> = {
   recognize_appeal_document: textRecognized,
   create_resolution_in_docnet: appealChanged,
+  set_appeal_classification_in_docnet: appealChanged,
 }

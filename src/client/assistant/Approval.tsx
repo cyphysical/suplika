@@ -3,13 +3,14 @@
  * Nothing reaches DocNet until the person clicks «Надіслати в DocNet».
  */
 import { CheckIcon, SendIcon, XIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { remult } from 'remult'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { Button } from '@/components/ui/button'
 import { formatDay } from '@/format'
 import { Appeal } from '../../shared/Appeal'
 import { Executor } from '../../shared/Executor'
+import { Question, QuestionGroup } from '../../shared/Question'
 
 /** Roles as the department names them. */
 const roleNames: Record<string, string> = {
@@ -92,21 +93,105 @@ export function ResolutionApproval({
       <p className="text-xs text-muted-foreground">
         Проєкт не підписаний: підписує керівник у DocNet. Змінювати й видаляти його до підпису можна в DocNet.
       </p>
-      {decided === undefined ? (
-        <div className="flex gap-2">
-          <Button size="sm" onClick={() => onDecide(true)}>
-            <SendIcon /> Надіслати в DocNet
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => onDecide(false)}>
-            <XIcon /> Відхилити
-          </Button>
-        </div>
-      ) : (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          {decided ? <CheckIcon className="size-3.5" /> : <XIcon className="size-3.5" />}
-          {decided ? 'Підтверджено' : 'Відхилено'}
-        </p>
-      )}
+      <Decision decided={decided} onDecide={onDecide} />
     </div>
+  )
+}
+
+/** The classification the assistant proposes, as set_appeal_classification_in_docnet takes it. */
+interface ClassificationInput {
+  id: string
+  groupCode: string
+  questionCode: string
+  summary?: string
+}
+
+/** The confirmation of a change to an appeal's classification in DocNet: what it is now, and what it will be. */
+export function ClassificationApproval({
+  input,
+  decided,
+  onDecide,
+}: {
+  input: ClassificationInput
+  decided: boolean | undefined
+  onDecide: (approved: boolean) => void
+}) {
+  const [appeal, setAppeal] = useState<Appeal | null>()
+  const [group, setGroup] = useState<QuestionGroup>()
+  const [question, setQuestion] = useState<Question>()
+
+  useEffect(() => {
+    let current = true
+    Promise.all([
+      remult.repo(Appeal).findId(input.id),
+      remult.repo(QuestionGroup).findFirst({ code: input.groupCode }),
+      remult.repo(Question).findFirst({ code: input.questionCode }),
+    ])
+      .then(([a, g, q]) => {
+        if (!current) return
+        setAppeal(a ?? null)
+        setGroup(g)
+        setQuestion(q)
+      })
+      .catch(() => current && setAppeal(null))
+    return () => {
+      current = false
+    }
+  }, [input.id, input.groupCode, input.questionCode])
+
+  const rows: [string, string | null | undefined, string][] = [
+    ['Група питань', appeal?.questionGroupName, `${input.groupCode} ${group?.name ?? ''}`.trim()],
+    ['Питання', appeal?.questionName, `${input.questionCode} ${question?.name ?? ''}`.trim()],
+    ...(input.summary?.trim()
+      ? [['Короткий зміст', appeal?.summary, input.summary.trim()] as [string, string | null | undefined, string]]
+      : []),
+  ]
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p className="font-medium">
+        Змінити в DocNet класифікацію звернення {appeal?.regNumber ?? (appeal === null ? input.id : '…')}?
+      </p>
+      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-2">
+        {rows.map(([label, now, next]) => (
+          <Fragment key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="space-y-0.5">
+              {now === next ? (
+                <p>
+                  {next} <span className="text-xs text-muted-foreground">(без змін)</span>
+                </p>
+              ) : (
+                <>
+                  <p className="text-muted-foreground line-through">{now || 'не вказано'}</p>
+                  <p>{next}</p>
+                </>
+              )}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+      {!input.summary?.trim() && <p className="text-xs text-muted-foreground">«Короткий зміст» лишається як є.</p>}
+      <Decision decided={decided} onDecide={onDecide} />
+    </div>
+  )
+}
+
+/** The two buttons, or the person's answer once given. */
+function Decision({ decided, onDecide }: { decided: boolean | undefined; onDecide: (approved: boolean) => void }) {
+  return decided === undefined ? (
+    <div className="flex gap-2">
+      <Button size="sm" onClick={() => onDecide(true)}>
+        <SendIcon /> Надіслати в DocNet
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => onDecide(false)}>
+        <XIcon /> Відхилити
+      </Button>
+    </div>
+  ) : (
+    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+      {decided ? <CheckIcon className="size-3.5" /> : <XIcon className="size-3.5" />}
+      {decided ? 'Підтверджено' : 'Відхилено'}
+    </p>
   )
 }

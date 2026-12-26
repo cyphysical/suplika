@@ -25,6 +25,18 @@ export interface CreatedResolution {
   responsibleSet: boolean
 }
 
+/** An appeal's classification as DocNet keeps it, by the classifier's codes. */
+export interface Classification {
+  /** The DocNet ID of the appeal. */
+  appealId: number
+  /** The group of questions' code, such as «030». */
+  groupCode: string
+  /** The main question's code within the group, such as «0301». */
+  questionCode: string
+  /** A new «Короткий зміст», which starts with the chosen subtopic; undefined keeps the current one. */
+  summary?: string
+}
+
 /** A write DocNet refused, or one the appeal's state does not allow; the message says why, in Ukrainian. */
 export class DocnetWriteError extends Error {
   override name = 'DocnetWriteError'
@@ -32,10 +44,9 @@ export class DocnetWriteError extends Error {
 
 /**
  * Writes to Megapolis.DocNet: kept apart from DocnetClient, which only reads, so that every write is in one place. It
- * uses DocNet's own undocumented methods the way DocNet's batch resolution window does (2026-12-26). It takes all its
- * settings from the caller.
+ * uses DocNet's own methods the way DocNet's own windows do (2026-12-26). It takes all its settings from the caller.
  */
-export class ResolutionWriter {
+export class DocnetWriter {
   readonly #conn: Conn
 
   constructor(config: DocnetConfig) {
@@ -197,6 +208,77 @@ export class ResolutionWriter {
       .where('ID', 'equal', x.ID)
       .select(signal)
     return !!after[0]?.respForExecItem
+  }
+
+  /**
+   * Sets the appeal's group of questions (applTheme) and main question (docThemeID), and «Короткий зміст» if given,
+   * the way DocNet's appeal card does: the main question also replaces the previous main one in the appeal's list of
+   * questions (docThemeManyID). The appeal is locked for the update, as DocNet's card locks it while editing. Throws a
+   * DocnetWriteError when a code is unknown, the question is not in the group, or someone is editing the appeal.
+   */
+  async setClassification(c: Classification, signal?: AbortSignal): Promise<void> {
+    const [groups, questions, appeals] = await Promise.all([
+      this.#conn.repository('doc_themegroup').attrs('ID').where('code', 'equal', c.groupCode).select(signal),
+      this.#conn
+        .repository('doc_theme')
+        .attrs('ID', 'themeGroupID')
+        .where('code', 'equal', c.questionCode)
+        .where('entity', 'like', 'doc_appldoc')
+        .select(signal),
+      this.#conn
+        .repository('doc_appldoc')
+        .attrs('ID', 'docThemeID', 'docThemeManyID', 'mi_modifyDate')
+        .where('ID', 'equal', c.appealId)
+        .select(signal),
+    ])
+    const group = groups[0]?.ID
+    if (typeof group !== 'number') throw new DocnetWriteError(`У DocNet немає групи питань з кодом ${c.groupCode}`)
+    const question = questions[0]
+    if (typeof question?.ID !== 'number') {
+      throw new DocnetWriteError(`У DocNet немає питання звернень з кодом ${c.questionCode}`)
+    }
+    if (question.themeGroupID !== group) {
+      throw new DocnetWriteError(`Питання ${c.questionCode} не належить до групи ${c.groupCode}`)
+    }
+    const appeal = appeals[0]
+    if (appeal === undefined) throw new DocnetWriteError('Звернення в DocNet не знайдено або немає доступу')
+
+    const previous = typeof appeal.docThemeID === 'number' ? appeal.docThemeID : undefined
+    const others = String(appeal.docThemeManyID ?? '')
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0 && id !== previous && id !== question.ID)
+    const lock = { entity: 'doc_appldoc', lockType: 'Temp', ID: c.appealId }
+
+    try {
+      await this.#conn.run({ ...lock, method: 'lock' }, signal)
+    } catch (err) {
+      throw new DocnetWriteError(
+        `DocNet не дав заблокувати звернення для зміни; можливо, його картку зараз редагують: ${(err as Error).message}`,
+      )
+    }
+    try {
+      await this.#conn.run(
+        {
+          entity: 'doc_appldoc',
+          method: 'update',
+          fieldList: ['ID'],
+          execParams: {
+            ID: c.appealId,
+            applTheme: group,
+            docThemeID: question.ID,
+            docThemeManyID: [question.ID, ...others].join(','),
+            ...(c.summary === undefined ? {} : { shortText: c.summary }),
+            mi_modifyDate: appeal.mi_modifyDate,
+          },
+        },
+        signal,
+      )
+    } catch (err) {
+      throw new DocnetWriteError(`DocNet не прийняв класифікацію: ${(err as Error).message}`)
+    } finally {
+      await this.#conn.run({ ...lock, method: 'unlock' }, signal).catch(() => {})
+    }
   }
 
   #resolutionsOn(appealId: number, signal?: AbortSignal): Promise<Row[]> {

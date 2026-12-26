@@ -143,6 +143,11 @@ export function AppealPage() {
                     <Badge variant="secondary">{stateName(appeal.state)}</Badge>
                   </Field>
                   <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
+                  <Field label="Група питань">{appeal.questionGroupName ?? 'Не вказано'}</Field>
+                  <Field label="Питання">{appeal.questionName ?? 'Не вказано'}</Field>
+                  <Field label="Короткий зміст">
+                    <span className="whitespace-pre-line">{appeal.summary ?? 'Не вказано'}</span>
+                  </Field>
                   <Field label="Виконавець">
                     {appeal.executorId ? (
                       <ExecutorAvatar

@@ -1,4 +1,4 @@
-import { DocnetWriteError, type ExecRole, type ResolutionWriter } from '../docnet/resolutionWriter.js'
+import { DocnetWriteError, type DocnetWriter, type ExecRole } from '../docnet/docnetWriter.js'
 import type { Importer } from './importer.js'
 import type { Store } from './store.js'
 
@@ -15,12 +15,12 @@ export interface ResolutionRequest {
  * back. Each action writes to DocNet and then refreshes the appeal from it.
  */
 export class DocnetActions {
-  readonly #writer: ResolutionWriter
+  readonly #writer: DocnetWriter
   readonly #store: Store
   readonly #importer: Importer
   readonly #log: (message: string) => void
 
-  constructor(writer: ResolutionWriter, store: Store, importer: Importer, log: (message: string) => void) {
+  constructor(writer: DocnetWriter, store: Store, importer: Importer, log: (message: string) => void) {
     this.#writer = writer
     this.#store = store
     this.#importer = importer
@@ -57,5 +57,19 @@ export class DocnetActions {
     this.#log(`docnet: created draft resolution ${made.resolutionId} on appeal ${docnetAppeal}`)
     await this.#importer.refresh([appealId])
     return made
+  }
+  /**
+   * Sets the appeal's group of questions, main question and, if given, «Короткий зміст» in DocNet, and refreshes the
+   * appeal. Throws a DocnetWriteError naming what is wrong.
+   */
+  async setClassification(
+    appealId: string,
+    c: { groupCode: string; questionCode: string; summary?: string },
+  ): Promise<void> {
+    const [docnetAppeal] = await this.#store.appealDocnetIds([appealId])
+    if (docnetAppeal === undefined) throw new DocnetWriteError('Звернення не знайдено в Супліці')
+    await this.#writer.setClassification({ appealId: docnetAppeal, ...c })
+    this.#log(`docnet: set classification ${c.groupCode}/${c.questionCode} on appeal ${docnetAppeal}`)
+    await this.#importer.refresh([appealId])
   }
 }

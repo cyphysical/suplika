@@ -7,6 +7,8 @@ export const plannedTools = {
   get_citizen: 'Показати громадянина та його звернення',
   search_executors: 'Знайти виконавців у Супліці за ПІБ або посадою',
   get_question_classifier: 'Показати групи питань і питання з DocNet',
+  create_resolution_in_docnet: 'Створити проєкт резолюції в DocNet, після підтвердження',
+  set_appeal_classification_in_docnet: 'Змінити класифікацію звернення в DocNet, після підтвердження',
   get_executor: 'Показати виконавця та його звернення',
   appeal_totals: 'Підсумки по зверненнях: за станом, типом і виконавцем',
   search_appeals: 'Знайти звернення в Супліці за номером, станом, типом, виконавцем або громадянином',
@@ -15,7 +17,6 @@ export const plannedTools = {
   import_appeals: 'Імпортувати вибрані звернення з DocNet',
   search_citizens: 'Знайти громадян у Супліці за ПІБ, адресою, телефоном або email',
   search_docnet_citizens: 'Знайти громадян у DocNet за ПІБ і статтю',
-  assign_citizen: 'Призначити зверненню іншого громадянина',
 } as const
 
 export type ToolName = keyof typeof plannedTools

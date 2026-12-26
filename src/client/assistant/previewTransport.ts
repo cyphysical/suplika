@@ -12,8 +12,7 @@ function guessTool(text: string): { name: ToolName; input: Record<string, unknow
       ? { name: 'list_docnet_appeals', input: { period } }
       : { name: 'import_appeals', input: { docnetIds: ['…'] } }
   }
-  if (/признач|змін.*громадян|інш.*громадян/.test(t))
-    return { name: 'assign_citizen', input: { appealId: number ?? '…', citizenId: '…' } }
+  if (/класиф|груп.*питан|питанн/.test(t)) return { name: 'get_question_classifier', input: {} }
   if (/громадян|заявник|адрес|телефон|email|пошт/.test(t)) return { name: 'search_citizens', input: { query: '…' } }
   if (number) return { name: 'get_appeal', input: { regNumber: number } }
   return { name: 'search_appeals', input: { query: text.slice(0, 80) } }

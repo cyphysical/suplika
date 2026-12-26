@@ -47,6 +47,8 @@ const toolPhrases: Record<string, string> = {
   get_citizen: 'Відкриваю картку громадянина',
   search_executors: 'Шукаю виконавців',
   get_question_classifier: 'Гортаю класифікатор питань',
+  create_resolution_in_docnet: 'Складаю проєкт резолюції в DocNet',
+  set_appeal_classification_in_docnet: 'Вписую класифікацію в DocNet',
   get_executor: 'Відкриваю картку виконавця',
   appeal_totals: 'Рахую звернення',
   read_appeal_document: 'Читаю документ',

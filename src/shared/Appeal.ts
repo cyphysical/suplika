@@ -132,6 +132,52 @@ export class Appeal {
   resolutionState: string | null = null
 
   /** The main document's metadata; all null when the appeal has none. */
+  /** The DocNet ID of the appeal's group of questions («Група питань»); it stays on the server. */
+  @Fields.number({
+    dbName: 'docnet_question_group_id',
+    allowNull: true,
+    includeInApi: false,
+    valueConverter: {
+      fieldTypeInDb: 'bigint',
+      fromDb: (v: string | number | null) => (v === null ? v : Number(v)) as number,
+    },
+  })
+  docnetQuestionGroupId: number | null = null
+
+  /** The DocNet ID of the appeal's main question («Питання»); it stays on the server. */
+  @Fields.number({
+    dbName: 'docnet_question_id',
+    allowNull: true,
+    includeInApi: false,
+    valueConverter: {
+      fieldTypeInDb: 'bigint',
+      fromDb: (v: string | number | null) => (v === null ? v : Number(v)) as number,
+    },
+  })
+  docnetQuestionId: number | null = null
+
+  /** The group of questions' code and name, from Suplika's copy of the classifier; null if it is not there. */
+  @Fields.string({
+    dbName: 'question_group_name',
+    allowNull: true,
+    sqlExpression: () =>
+      "(select g.code || ' ' || g.name from question_groups g where g.docnet_id = appeals.docnet_question_group_id)",
+  })
+  questionGroupName: string | null = null
+
+  /** The main question's code and name, from Suplika's copy of the classifier; null if it is not there. */
+  @Fields.string({
+    dbName: 'question_name',
+    allowNull: true,
+    sqlExpression: () =>
+      "(select q.code || ' ' || q.name from questions q where q.docnet_id = appeals.docnet_question_id)",
+  })
+  questionName: string | null = null
+
+  /** «Короткий зміст»: in the department's practice it starts with the chosen subtopic, such as «МЗ_0301_3_01_…». */
+  @Fields.string({ allowNull: true })
+  summary: string | null = null
+
   @Fields.string({ dbName: 'file_content_type', allowNull: true })
   fileContentType: string | null = null
 

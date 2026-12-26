@@ -28,6 +28,12 @@ export interface Appeal {
   executionTerm: string | undefined
   /** The DocNet ID of the citizen the appeal comes from (personID, a cdn_person), or undefined when there is none. */
   citizenId: number | undefined
+  /** The DocNet ID of the appeal's group of questions (applTheme), or undefined when it has none. */
+  questionGroupId?: number
+  /** The DocNet ID of the appeal's main question (docThemeID), or undefined when it has none. */
+  questionId?: number
+  /** «Короткий зміст» (shortText); in the department's practice it starts with the chosen subtopic. */
+  summary?: string
 }
 
 /** A citizen in DocNet's register (entity cdn_person). */
@@ -174,6 +180,10 @@ export const appealAttrs = [
   'executionTerm',
   'personID',
   'respExecutorEOSID.employeeID',
+  'applTheme',
+  'docThemeID',
+  // A short text field, unlike the appeal's others: «Короткий зміст», a line or two.
+  'shortText',
 ] as const
 
 /**
@@ -685,6 +695,9 @@ function appealFromRow(row: Row): Appeal {
     executorId: idAttr(row, 'respExecutorEOSID.employeeID'),
     executionTerm: dayAttr(row, 'executionTerm'),
     citizenId: idAttr(row, 'personID'),
+    questionGroupId: idAttr(row, 'applTheme'),
+    questionId: idAttr(row, 'docThemeID'),
+    summary: text(stringAttr(row, 'shortText')),
   }
 }
 
