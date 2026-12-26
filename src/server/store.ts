@@ -209,6 +209,15 @@ export class Store {
         })),
       )
       await replaceResolutions(remult, appeals)
+
+      // An executor assigned in Suplika is done with once DocNet names the same person.
+      for (const a of await remult.repo(Appeal).find({
+        where: { docnetId: { $in: appeals.map((x) => x.docnetId) }, assignedExecutorId: { $ne: null } },
+      })) {
+        if (a.assignedExecutorId === a.executorId) {
+          await remult.repo(Appeal).update(a.id, { assignedExecutorId: null, executorAssignedAt: null })
+        }
+      }
     })
   }
 
@@ -335,6 +344,11 @@ export class Store {
     await this.#db.transaction(async (tx) => {
       const remult = new Remult(tx)
       await remult.repo(Appeal).updateMany({ where: { executorId: { $in: ids } }, set: { executorId: null } })
+      // An assignment made in Suplika names nobody left to send, so it goes.
+      await remult.repo(Appeal).updateMany({
+        where: { assignedExecutorId: { $in: ids } },
+        set: { assignedExecutorId: null, executorAssignedAt: null },
+      })
       // Resolutions keep naming them, as text.
       for (const e of await remult.repo(Executor).find({ where: { id: { $in: ids } } })) {
         await remult
@@ -479,6 +493,35 @@ export class Store {
 
     const docnets = citizen.docnetId === appeal.docnetCitizenId
     await remult.repo(Appeal).update(appealId, { citizenId, citizenAssignedAt: docnets ? null : new Date() })
+  }
+
+  /**
+   * Assigns the executor with Suplika ID executorId to the appeals with these Suplika IDs, in Suplika only; null drops
+   * the assignment. An appeal whose executor in DocNet is already that person keeps none. Returns how many appeals
+   * changed. Throws when the executor is not stored.
+   */
+  async assignExecutor(appealIds: string[], executorId: string | null): Promise<number> {
+    const remult = new Remult(this.#db)
+    if (executorId !== null && (await remult.repo(Executor).findId(executorId)) == null) {
+      throw new Error('Виконавця не знайдено')
+    }
+
+    let changed = 0
+    await this.#db.transaction(async (tx) => {
+      const repo = new Remult(tx).repo(Appeal)
+      const assignedAt = new Date()
+      for (const a of await repo.find({ where: { id: { $in: appealIds } } })) {
+        const assigned = executorId === null || executorId === a.executorId ? null : executorId
+        if (assigned === a.assignedExecutorId) continue
+        await repo.update(a.id, {
+          assignedExecutorId: assigned,
+          executorAssignedAt: assigned === null ? null : assignedAt,
+        })
+        changed++
+      }
+    })
+
+    return changed
   }
 
   /** Saves content under info.md5. Content already stored under that MD5 is kept as it is. */

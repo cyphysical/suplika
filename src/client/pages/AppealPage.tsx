@@ -33,6 +33,7 @@ import { AppealsController } from '../../shared/AppealsController'
 import type { Citizen } from '../../shared/Citizen'
 import { ExecutorAvatar } from '@/components/ExecutorAvatar'
 import { CitizenPicker } from './CitizenPicker'
+import { ExecutorPicker } from './ExecutorPicker'
 
 const repo = remult.repo(Appeal)
 
@@ -42,6 +43,7 @@ export function AppealPage() {
   const [appeal, setAppeal] = useState<Appeal | null>()
   const [error, setError] = useState<string>()
   const [picking, setPicking] = useState(false)
+  const [assigning, setAssigning] = useState(false)
   // Incremented to load the appeal again after assigning a citizen or refreshing it from DocNet.
   const [reloads, setReloads] = useState(0)
 
@@ -167,15 +169,49 @@ export function AppealPage() {
                   </Field>
                   <Field label="Тип">{appeal.appealType ?? 'Не вказано'}</Field>
                   <Field label="Виконавець">
-                    {appeal.executorId ? (
-                      <ExecutorAvatar
-                        id={appeal.executorId}
-                        name={appeal.executorName ?? appeal.executor ?? ''}
-                        withName
+                    <div className="flex items-center gap-2">
+                      {appeal.assignedExecutorId ? (
+                        <ExecutorAvatar
+                          id={appeal.assignedExecutorId}
+                          name={appeal.assignedExecutorName ?? ''}
+                          withName
+                          pending
+                        />
+                      ) : appeal.executorId ? (
+                        <ExecutorAvatar
+                          id={appeal.executorId}
+                          name={appeal.executorName ?? appeal.executor ?? ''}
+                          withName
+                        />
+                      ) : (
+                        <span className={cn(!appeal.executor && 'text-muted-foreground')}>
+                          {appeal.executor ?? 'Не призначено'}
+                        </span>
+                      )}
+                      <IconButton
+                        variant="ghost"
+                        size="icon-sm"
+                        className="ml-auto"
+                        label="Призначити виконавця, лише в Супліці"
+                        icon={<UserPenIcon />}
+                        onClick={() => setAssigning(true)}
                       />
-                    ) : (
-                      (appeal.executor ?? 'Не призначено')
+                    </div>
+                    {appeal.executorAssignedAt && (
+                      <p className="text-xs text-muted-foreground">
+                        Призначено в Супліці {formatDateTime(appeal.executorAssignedAt)}, ще не надіслано в DocNet
+                        {appeal.executorId || appeal.executor
+                          ? `; у DocNet: ${appeal.executorName ?? appeal.executor}`
+                          : ''}
+                      </p>
                     )}
+                    <ExecutorPicker
+                      open={assigning}
+                      onOpenChange={setAssigning}
+                      appealIds={[appeal.id]}
+                      appeal={appeal}
+                      onAssigned={() => setReloads((n) => n + 1)}
+                    />
                   </Field>
                   <Field label="Термін виконання">
                     {appeal.executionTerm ? formatDay(appeal.executionTerm) : 'Не встановлено'}

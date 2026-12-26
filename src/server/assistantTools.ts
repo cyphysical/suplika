@@ -32,6 +32,9 @@ function appealView(a: Appeal) {
     citizen: a.citizenName,
     executorId: a.executorId,
     executor: a.executor,
+    assignedInSuplika: a.assignedExecutorId
+      ? { executorId: a.assignedExecutorId, executor: a.assignedExecutorName, notYetInDocNet: true }
+      : null,
     executionTerm: a.executionTerm,
     modifiedInDocNet: a.modifiedAt.toISOString(),
     hasScan: a.scanStored,

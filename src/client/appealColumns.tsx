@@ -66,9 +66,12 @@ export const appealColumns: DataTableColumn<Appeal>[] = [
   {
     id: 'executor',
     header: () => <FilterHeader column="executor" title="Виконавець" />,
-    // The person's avatar, named in its tooltip; a position without a person, as DocNet captions it.
+    // The person's avatar, named in its tooltip; one assigned in Suplika first, with a dashed ring; else a position
+    // without a person, as DocNet captions it.
     cell: ({ row }) =>
-      row.original.executorId ? (
+      row.original.assignedExecutorId ? (
+        <ExecutorAvatar id={row.original.assignedExecutorId} name={row.original.assignedExecutorName ?? ''} pending />
+      ) : row.original.executorId ? (
         <ExecutorAvatar id={row.original.executorId} name={row.original.executorName ?? row.original.executor ?? ''} />
       ) : (
         <span className="text-muted-foreground" title={row.original.executor ?? undefined}>

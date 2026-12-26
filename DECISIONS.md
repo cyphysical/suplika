@@ -40,6 +40,11 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Scans are fetched when first viewed** and stored once per MD5, shared by appeals.
 - **Citizens come with their appeals or from a name search.** A citizen assigned in Suplika is kept across imports
   until sent to DocNet.
+- **An executor assigned in Suplika is kept beside DocNet's,** not over it, as pending until sent to DocNet: imports
+  keep both and drop the assignment once DocNet names the same person. Lists, filters and workload use the Suplika
+  assignment if there is one, else DocNet's executor; a dashed ring marks it as not yet in DocNet.
+- **Assigning picks from all executors** with each one's workload (appeals not closed) and, first, who executed the
+  citizen's earlier appeals; on the appeal page or for selected rows of the list.
 - **An executor is a person (`org_employee`), not a position,** so their appeals stay together across positions. The
   appeal's executor is DocNet's fact executor, else the one its resolution makes responsible.
 - **A resolution exists only with its appeal:** imported and refreshed with it, its whole tree replaced each time,
@@ -88,8 +93,7 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## Planned
 
-- **Assign an executor in Suplika:** a picker showing the citizen's previous executor and each executor's workload;
-  stored locally first; later suggested by AI and confirmed by a person.
+- **AI suggests the executor,** a person confirms it in the same picker.
 - **Send the assignment as a draft resolution** («Надіслати в DocNet», with a preview): the chosen person as
   responsible, text and term from the topic's template; the head signs in DocNet. Needs a test write on a test appeal
   first.

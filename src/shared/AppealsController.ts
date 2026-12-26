@@ -4,6 +4,7 @@ import { BackendMethod } from 'remult'
 export interface AppealsApi {
   deleteAppeals(ids: string[]): Promise<number>
   assignCitizen(appealId: string, citizenId: string): Promise<void>
+  assignExecutor(appealIds: string[], executorId: string | null): Promise<number>
 }
 
 /** Changes to the stored appeals. The methods run on the server, which sets AppealsController.store. */
@@ -35,5 +36,18 @@ export class AppealsController {
     }
 
     return AppealsController.store.assignCitizen(appealId, citizenId)
+  }
+
+  /**
+   * Assigns an executor to the appeals, in Suplika only, for a later draft resolution in DocNet; null drops the
+   * assignment. Assigning the executor DocNet already has drops it too. Returns how many appeals changed.
+   */
+  @BackendMethod({ allowed: true, transactional: false, apiPrefix: 'appeals' })
+  static async assignExecutor(appealIds: string[], executorId: string | null): Promise<number> {
+    if (AppealsController.store === undefined) {
+      throw new Error('appeals: the server has not set AppealsController.store')
+    }
+
+    return AppealsController.store.assignExecutor(appealIds, executorId)
   }
 }

@@ -1,9 +1,12 @@
+import { UserPenIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { remult, type EntityFilter } from 'remult'
 import { appealColumns, appealLabel, useAppealColumnVisibility } from '@/appealColumns'
 import { ColumnFiltersContext, type ColumnFilters, type FilterOption } from '@/components/ColumnFilter'
 import { EntityTable } from '@/components/EntityTable'
+import { IconButton } from '@/components/IconButton'
+import { ExecutorPicker } from './ExecutorPicker'
 import { resolutionStateName } from '@/resolutions'
 import { stateName } from '@/states'
 import { AppealsDocnetButton } from '@/components/RefreshButton'
@@ -45,7 +48,7 @@ type FilterColumn = keyof typeof filterParams
 const none = '-'
 
 /** The filter on one column: rows with any of the values, «-» matching an empty one. */
-function anyOf<K extends 'state' | 'appealType' | 'executorId' | 'resolutionState'>(
+function anyOf<K extends 'state' | 'appealType' | 'currentExecutorId' | 'resolutionState'>(
   field: K,
   values: string[],
 ): EntityFilter<Appeal> {
@@ -79,6 +82,8 @@ export function AppealsPage() {
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string>()
   const [importing, setImporting] = useState(false)
+  // The appeals the executor picker assigns; empty while it is closed.
+  const [assigning, setAssigning] = useState<string[]>([])
   // Incremented to load the page again after an import or a deletion.
   const [reloads, setReloads] = useState(0)
   const navigate = useNavigate()
@@ -90,7 +95,7 @@ export function AppealsPage() {
         appealSearch(query),
         anyOf('state', chosen.state),
         anyOf('appealType', chosen.appealType),
-        anyOf('executorId', chosen.executor),
+        anyOf('currentExecutorId', chosen.executor),
         anyOf('resolutionState', chosen.resolutions),
       ],
     }
@@ -116,7 +121,7 @@ export function AppealsPage() {
     Promise.all([
       repo.groupBy({ group: ['state'] }),
       repo.groupBy({ group: ['appealType'] }),
-      repo.groupBy({ group: ['executorId'] }),
+      repo.groupBy({ group: ['currentExecutorId'] }),
       repo.groupBy({ group: ['resolutionState'] }),
       remult.repo(Executor).find(),
     ])
@@ -134,7 +139,11 @@ export function AppealsPage() {
           appealType: types.map((g) => option(g.appealType, g.appealType ?? 'Не вказано', g.$count)).sort(byLabel),
           executor: executors
             .map((g) =>
-              option(g.executorId, g.executorId ? (names.get(g.executorId) ?? 'Невідомий') : 'Не призначено', g.$count),
+              option(
+                g.currentExecutorId,
+                g.currentExecutorId ? (names.get(g.currentExecutorId) ?? 'Невідомий') : 'Не призначено',
+                g.$count,
+              ),
             )
             .sort(byLabel),
           resolutions: resolutions
@@ -199,12 +208,22 @@ export function AppealsPage() {
         columnVisibility={columnVisibility}
         onColumnVisibilityChange={setColumnVisibility}
         actions={(selected) => (
-          <AppealsDocnetButton
-            selected={selected}
-            importLabel="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
-            onImport={() => setImporting(true)}
-            onRefreshed={reload}
-          />
+          <>
+            {selected.length > 0 && (
+              <IconButton
+                variant="outline"
+                label={`Призначити виконавця вибраним зверненням (${selected.length}), лише в Супліці`}
+                icon={<UserPenIcon />}
+                onClick={() => setAssigning(selected)}
+              />
+            )}
+            <AppealsDocnetButton
+              selected={selected}
+              importLabel="Імпорт з DocNet: отримати змінені звернення й вибрати, які імпортувати"
+              onImport={() => setImporting(true)}
+              onRefreshed={reload}
+            />
+          </>
         )}
         footer={
           <Pager
@@ -217,6 +236,12 @@ export function AppealsPage() {
         }
       />
       <ImportDialog open={importing} onOpenChange={setImporting} onImported={reload} />
+      <ExecutorPicker
+        open={assigning.length > 0}
+        onOpenChange={(o) => !o && setAssigning([])}
+        appealIds={assigning}
+        onAssigned={reload}
+      />
     </ColumnFiltersContext>
   )
 }

@@ -75,6 +75,25 @@ export class Appeal {
   @Fields.string({ dbName: 'executor_id', allowNull: true })
   executorId: string | null = null
 
+  /**
+   * Suplika's ID of the executor someone assigned in Suplika, not yet in DocNet; null when there is no such assignment.
+   * Imports keep it next to DocNet's executor, and drop it once DocNet's executor is the same person. It is what a
+   * draft resolution sent to DocNet will name.
+   */
+  @Fields.string({ dbName: 'assigned_executor_id', allowNull: true })
+  assignedExecutorId: string | null = null
+
+  /** When the executor was assigned in Suplika; null without such an assignment. */
+  @Fields.date({ dbName: 'executor_assigned_at', allowNull: true })
+  executorAssignedAt: Date | null = null
+
+  /** The executor as Suplika sees it now: the one assigned in Suplika, else DocNet's. Lists filter and group by it. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () => 'coalesce(appeals.assigned_executor_id, appeals.executor_id)',
+  })
+  currentExecutorId: string | null = null
+
   /** The DocNet ID of the citizen DocNet links the appeal to; null when there is none. Stays on the server. */
   @Fields.number({
     dbName: 'docnet_citizen_id',
@@ -108,6 +127,13 @@ export class Appeal {
     sqlExpression: () => '(select e.full_name from executors e where e.id = appeals.executor_id)',
   })
   executorName: string | null = null
+
+  /** The full name of the executor assigned in Suplika. */
+  @Fields.string({
+    allowNull: true,
+    sqlExpression: () => '(select e.full_name from executors e where e.id = appeals.assigned_executor_id)',
+  })
+  assignedExecutorName: string | null = null
 
   /** The assigned citizen's full name, for the list. */
   @Fields.string({

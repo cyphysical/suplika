@@ -52,11 +52,26 @@ export class Executor {
   @Fields.date({ dbName: 'imported_at' })
   importedAt = new Date(0)
 
-  /** How many stored appeals the person executes or is named in by a resolution, in any role. */
+  /**
+   * How many stored appeals the person executes in DocNet, is assigned in Suplika, or is named in by a resolution, in
+   * any role.
+   */
   @Fields.integer({
     sqlExpression: () =>
-      '(select count(*) from appeals a where a.executor_id = executors.id or exists ' +
-      '(select 1 from resolution_executors re where re.appeal_id = a.id and re.executor_id = executors.id))',
+      '(select count(*) from appeals a where a.executor_id = executors.id or a.assigned_executor_id = executors.id ' +
+      'or exists (select 1 from resolution_executors re where re.appeal_id = a.id and re.executor_id = executors.id))',
   })
   appealCount = 0
+
+  /**
+   * The person's workload: stored appeals not yet closed whose current executor they are, assigned in Suplika or else
+   * in DocNet.
+   */
+  @Fields.integer({
+    dbName: 'open_appeal_count',
+    sqlExpression: () =>
+      "(select count(*) from appeals a where a.state <> 'CLOSED' " +
+      'and coalesce(a.assigned_executor_id, a.executor_id) = executors.id)',
+  })
+  openAppealCount = 0
 }
