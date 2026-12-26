@@ -117,13 +117,14 @@ export function AppealPage() {
     <div className="space-y-4">
       {back}
       {/*
-        The document on the left and the appeal's card on the right, as in Megapolis.DocNet, with a handle to share
-        the width; narrow, the card comes first. The document is the scan, its text, or both side by side to compare
-        them line by line, as the toggle above it says; side by side only where there is room for both, else one under
-        the other.
+        The document on the left and the appeal's tabs on the right, as in Megapolis.DocNet, with a handle to share
+        the width; narrow, the appeal comes first. The document is the scan, its text, or both side by side to compare
+        them line by line, as the toggle above it says; never one under the other, which defeats comparing them.
       */}
       <SplitView
         id="suplika.appeal.split"
+        // Scan and text side by side need room for both: the appeal's column gives way, down to its least width.
+        mainMinWidth={view === 'both' ? bothMinWidth : undefined}
         side={
           <Tabs value={tab} onValueChange={setTab} className="gap-3">
             {/* The tabs and the appeal's actions, level with the document's view toggle across the handle. */}
@@ -255,7 +256,7 @@ export function AppealPage() {
                 </ToggleGroup>
               </div>
             )}
-            <div className={cn('grid gap-6', view === 'both' && '@3xl:grid-cols-2')}>
+            <div className={cn('grid gap-6', view === 'both' && 'grid-cols-2')}>
               <div className={cn('min-w-0', view === 'text' && 'hidden')}>
                 <Scan appeal={appeal} />
               </div>
@@ -272,6 +273,9 @@ export function AppealPage() {
     </div>
   )
 }
+
+/** The least width, in pixels, for the scan and its text side by side, never one under the other. */
+const bothMinWidth = 760
 
 /** What the appeal page shows of the document: the scan, its text, or both side by side. */
 type DocumentView = 'scan' | 'text' | 'both'

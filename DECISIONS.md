@@ -158,7 +158,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   handle between them to share the width, remembered across visits. The appeal is in tabs (2026-12-26): «Загальне»
   (the details), «Резолюції», «Запити», so each has the column's height instead of being stacked; drafting a request
   shows «Запити». The tabs and the appeal's actions (refresh from DocNet, register) are one row, level with the
-  document's view toggle.
+  document's view toggle. Scan and text shown together are always side by side, never one under the other, which
+  defeats comparing them: the document side is then at least 760 px wide and the appeal's column gives way.
 - **Resolutions in tables:** one row per appeal, a summary cell that opens the tree in a side panel beside the list,
   not a modal; the same tree on the appeal page.
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
