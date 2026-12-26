@@ -157,6 +157,16 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## Planned
 
+- **Signing with КЕП in Suplika, deferred (2026-12-26).** DocNet's signatures are qualified e-signatures made in the
+  browser with ІІТ's library and stored in `iit_signature` (signer, signature, certificate, timestamp): 1,427 of the
+  latest 5,000 since 2025 are resolutions. Signing a resolution is that signature, sent with
+  `iit_signature.saveSignature`, then the workflow event `sign` («Проєкт» to «Підписано»). Direction: Suplika's page
+  signs with ІІТ's browser library (EUSign) and the head's own key (file, token or cloud), so the key never reaches
+  Suplika's server; the server sends the signature and the event as a planned write. Open: exactly which bytes and
+  which CAdES form DocNet signs for a resolution (in DocNet's ІІТ client module), what `saveSignature` takes, whether
+  DocNet accepts a signature sent by the integration account (likely not: the same identity problem as writes in the
+  person's name, which CERT2 login with the same key could solve), and a test key from ІІТ's test CA trusted by the
+  test server.
 - **The MCP server to DocNet:** the assistant's tools exposed over MCP, so any MCP client can use them, the chat in
   Suplika included.
 - **Batch resolutions from the chat:** several appeals in one confirmation.
