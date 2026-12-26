@@ -98,6 +98,7 @@ export function QuestionsPage() {
       <div className="flex flex-wrap items-center justify-end gap-2">
         <SearchInput value={query} onChange={onSearch} placeholder="Код, назва або підпитання" label="Пошук питань" />
         <IconButton
+          variant="outline"
           label="Оновити з DocNet"
           icon={<RefreshCwIcon className={refreshing || refreshingOnOpen ? 'animate-spin' : undefined} />}
           disabled={refreshing}

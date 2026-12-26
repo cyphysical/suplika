@@ -166,6 +166,8 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **Sidebar:** administration (executors) grouped at the bottom; collapsed, the logo is «С».
 - **DocNet buttons name the action, not what it acts on** (2026-12-26): «Створити в DocNet», «Оновити з DocNet»,
   «Імпорт з DocNet»; the page says what, and naming it again confused. Confirmation dialogs still say what they write.
+- **DocNet buttons look alike** (2026-12-26): outline icon buttons on every page, refreshing, importing, registering
+  or creating, not primary on lists and outline on details.
 - **An appeal's requests are a table in its «Запити» tab** (2026-12-26), since there may be several: number
   (registration, or the draft's), date, addressee, state, how sent, and the letter; «Новий запит» opens the request
   page.

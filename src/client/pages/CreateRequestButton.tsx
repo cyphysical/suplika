@@ -79,6 +79,7 @@ export function CreateRequestButton({
     <>
       {/* What it still needs is in its tooltip, which shows on the disabled button too. */}
       <IconButton
+        variant="outline"
         label={missing ? `Створити в DocNet: ${missing.toLowerCase()}` : 'Створити в DocNet'}
         icon={<SendIcon />}
         disabled={!!missing || !letter}

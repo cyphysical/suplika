@@ -213,12 +213,7 @@ export function AppealsPage() {
         onColumnVisibilityChange={setColumnVisibility}
         actions={(selected) =>
           selected.length > 0 ? (
-            <RefreshButton
-              variant="default"
-              appealIds={selected}
-              label={`Оновити з DocNet (${selected.length})`}
-              onRefreshed={reload}
-            />
+            <RefreshButton appealIds={selected} label={`Оновити з DocNet (${selected.length})`} onRefreshed={reload} />
           ) : (
             <NewAppealsButton onImported={reload} running={refreshing} />
           )

@@ -103,6 +103,7 @@ export function ExecutorsPage() {
         search={{ value: query, onChange: onSearch, placeholder: 'ПІБ або посада', label: 'Пошук за ПІБ або посадою' }}
         actions={
           <IconButton
+            variant="outline"
             label="Імпорт з DocNet"
             icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
             onClick={() => setImporting(true)}

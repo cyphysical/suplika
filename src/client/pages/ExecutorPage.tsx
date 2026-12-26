@@ -155,7 +155,6 @@ export function ExecutorPage() {
         actions={(selected) =>
           selected.length > 0 ? (
             <RefreshButton
-              variant="default"
               appealIds={selected}
               label={`Оновити з DocNet (${selected.length})`}
               onRefreshed={() => setReloads((n) => n + 1)}

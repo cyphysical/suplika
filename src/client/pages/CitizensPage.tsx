@@ -181,6 +181,7 @@ export function CitizensPage() {
         }
         actions={
           <IconButton
+            variant="outline"
             label="Імпорт з DocNet"
             icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
             onClick={() => setImporting(true)}

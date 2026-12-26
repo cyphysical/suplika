@@ -8,20 +8,18 @@ import { ImportController } from '../../shared/ImportController'
 
 /**
  * Reads appeals from DocNet again, with their resolutions, whatever their modification time: the refresh arrows, as
- * for every read from DocNet. It only changes Suplika.
+ * for every read from DocNet. It only changes Suplika. Outline, as every DocNet button.
  */
 export function RefreshButton({
   appealIds,
   label,
   onRefreshed,
-  variant = 'outline',
   running = false,
 }: {
   appealIds: string[]
   /** The tooltip. */
   label: string
   onRefreshed: () => void
-  variant?: 'outline' | 'default'
   /** Whether the page is already refreshing them in the background, for the arrows to turn. */
   running?: boolean
 }) {
@@ -43,7 +41,7 @@ export function RefreshButton({
 
   return (
     <IconButton
-      variant={variant}
+      variant="outline"
       label={label}
       icon={<RefreshCwIcon className={cn((busy || running) && 'animate-spin')} />}
       disabled={busy}
@@ -75,6 +73,7 @@ export function NewAppealsButton({ onImported, running = false }: { onImported: 
 
   return (
     <IconButton
+      variant="outline"
       label="Отримати нові з DocNet"
       icon={<RefreshCwIcon className={cn((busy || running) && 'animate-spin')} />}
       disabled={busy}
