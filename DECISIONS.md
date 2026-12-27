@@ -14,11 +14,12 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 - **One server action per change, two ways to reach it:** a UI form and a chat tool call the same action, with the
   same plan, preview, confirmation and checks (`DocnetActions`; `DocnetController` for screens). The chat is a faster
   way to fill the form, not a separate path. Registering is the first with both.
-- **Writes go straight to DocNet, never to Suplika's copy:** an action writes to DocNet, reads the appeal back and
-  stores what DocNet holds; nothing is kept locally waiting to be sent (no local drafts or reassignments), so there
-  is nothing to reconcile, and DocNet's own rules (numbers, marks, filled-in fields) show as DocNet applied them.
-  Writing needs DocNet to be reachable; when it is not, the action fails and nothing is queued. A failed read-back
-  leaves the copy stale until the next refresh.
+- **Writes go straight to DocNet, never to Suplika's copy** (write-around, not write-through): an action writes to
+  DocNet, reads the appeal back and stores what DocNet holds; the copy is never patched with what was sent, so it
+  never holds a value DocNet doesn't. Nothing is kept locally waiting to be sent (no local drafts or reassignments),
+  so there is nothing to reconcile, and DocNet's own rules (numbers, marks, filled-in fields) show as DocNet applied
+  them. Writing needs DocNet to be reachable; when it is not, the action fails and nothing is queued. A failed
+  read-back leaves the copy stale until the next refresh.
 - **Suplika's database is DocNet's cache plus Suplika's own data:** DocNet's records are written only by reading from
   DocNet; OCR text and corrections, conversations, plans and the like are Suplika's and are written locally.
 - **Suplika works beside Megapolis.DocNet, which stays the system of record.** It reads from DocNet freely and writes
