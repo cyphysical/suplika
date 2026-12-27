@@ -270,6 +270,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   DocNet accepts a signature sent by the integration account (likely not: the same identity problem as writes in the
   person's name, which CERT2 login with the same key could solve), and a test key from ІІТ's test CA trusted by the
   test server.
+- **Access model, deferred (2026-12-27).** Fixed: nobody can do more through Suplika than DocNet allows them, and
+  every change in DocNet is traceable to the person who made it. Open: own roles in Suplika over the integration
+  account (simple, but a second set of permissions to keep in line with DocNet, and DocNet shows the integration
+  account as the author), or acting in DocNet as the signed-in person, so DocNet checks rights and records the real
+  author (needs a way in: `UBIP <their login>` from the whitelisted server, untested; or their own key), with a
+  read-only account for background work and search results filtered by DocNet. Tactical, so out of the stakeholder
+  spec.
 - **The MCP server to DocNet:** the assistant's tools exposed over MCP, so any MCP client can use them, the chat in
   Suplika included.
 - **Batch resolutions from the chat:** several appeals in one confirmation.
