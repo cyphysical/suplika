@@ -246,6 +246,10 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   conversations persist. The tools are to move into the MCP server.
 - **OCR behind an `Ocr` interface:** any AI SDK model that reads files, or a model inside the regulator's
   infrastructure later.
+- **Gemma is good enough for OCR, handwriting included** (2026-12-27), since the department gets few handwritten
+  letters. Tried on four public handwritten statements (620 px photos) through OpenRouter: Gemma 4 31B read neat
+  handwriting almost word for word; on cursive it misread names and stamp numbers with plausible text instead of
+  marking them unreadable, so recognized names and numbers need a person's check.
 - **The chat keeps tool calls out of the way** (2026-12-26), as Claude does: calls in a row fold into one muted line
   that names the current step in plain words while it runs, then counts the steps. Opened, it lists them; each opens
   on the tool's name, arguments and result, for debugging. Cards asking for a decision stay in full view.
