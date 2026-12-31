@@ -28,6 +28,8 @@ export interface Settings {
  */
 export const defaultOpenRouterModel = 'google/gemma-4-31b-it'
 
+const openRouterURL = 'https://openrouter.ai/api/v1'
+
 /**
  * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set and only GEMINI_API_KEY is, through
  * Google's API. Gemini for now: Gemma (gemma-4-26b-a4b-it) works for both and is as fast, and as an open-weights
@@ -71,6 +73,12 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     problems.push(`SUPLIKA_ADDR must be host:port, such as 127.0.0.1:8080, got ${addr}`)
   }
 
+  if ((env.SUPLIKA_MODEL_URL ?? '') !== '') {
+    for (const name of ['SUPLIKA_ASSISTANT_MODEL', 'SUPLIKA_OCR_MODEL']) {
+      if ((env[name] ?? '') === '') problems.push(`${name} is not set, which SUPLIKA_MODEL_URL needs`)
+    }
+  }
+
   if (problems.length > 0) {
     throw new Error(`settings: ${problems.join('; ')}`)
   }
@@ -89,14 +97,30 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
   }
 }
 
-/** Through OpenRouter when OPENROUTER_API_KEY is set, else Google's API when GEMINI_API_KEY is, else no model. */
+/**
+ * Through the OpenAI-compatible server at SUPLIKA_MODEL_URL when it is set (with SUPLIKA_MODEL_API_KEY, if the server
+ * needs one), else OpenRouter when OPENROUTER_API_KEY is, else Google's API when GEMINI_API_KEY is, else no model.
+ */
 function modelConfig(
   env: Record<string, string | undefined>,
   model: string | undefined,
   googleDefault: string,
 ): ModelConfig | undefined {
+  if ((env.SUPLIKA_MODEL_URL ?? '') !== '') {
+    return {
+      provider: 'openai-compatible',
+      baseURL: env.SUPLIKA_MODEL_URL!,
+      apiKey: env.SUPLIKA_MODEL_API_KEY ?? '',
+      model: model ?? '',
+    }
+  }
   if ((env.OPENROUTER_API_KEY ?? '') !== '') {
-    return { provider: 'openrouter', apiKey: env.OPENROUTER_API_KEY!, model: model || defaultOpenRouterModel }
+    return {
+      provider: 'openai-compatible',
+      baseURL: openRouterURL,
+      apiKey: env.OPENROUTER_API_KEY!,
+      model: model || defaultOpenRouterModel,
+    }
   }
   if ((env.GEMINI_API_KEY ?? '') !== '') {
     return { provider: 'google', apiKey: env.GEMINI_API_KEY!, model: model || googleDefault }

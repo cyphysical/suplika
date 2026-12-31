@@ -1,4 +1,5 @@
-import { generateText, type LanguageModel } from 'ai'
+import { generateText, type FilePart, type LanguageModel } from 'ai'
+import { pdfPages } from './pdfPages.js'
 
 /** A document to read: its content and content type, such as application/pdf or image/jpeg. */
 export interface OcrInput {
@@ -23,22 +24,34 @@ const instructions = `Розпізнай увесь текст документ�
 Нерозбірливе слово познач [нерозбірливо]. Підписи, печатки й штампи познач коротко в квадратних дужках, як-от [підпис], [печатка].
 Між сторінками став рядок «--- сторінка N ---».`
 
+/** Pixels on a page image's longer side: enough for small print and handwriting, at a few hundred KB a page. */
+const pageLongSide = 2000
+
 /**
- * OCR by any AI SDK language model that reads files: Google's Gemini now, or later a local model served behind an
- * OpenAI-compatible API (vLLM, Ollama and the like, through @ai-sdk/openai-compatible). name is the model's name as
- * stored with the text.
+ * OCR by any AI SDK language model that reads images: Gemini through Google's API, or Gemma behind an OpenAI-compatible
+ * API (vLLM, OpenRouter). name is the model's name as stored with the text. With pdfAsImages, a PDF is sent as an
+ * image per page, for models that cannot read PDFs themselves: vLLM refuses them, and OpenRouter would have another
+ * model turn them into text first.
  */
-export function modelOcr(model: LanguageModel, name: string): Ocr {
+export function modelOcr(model: LanguageModel, name: string, { pdfAsImages }: { pdfAsImages: boolean }): Ocr {
   return {
     model: name,
     async recognize(doc, { instructions: asked, signal } = {}) {
+      const files: FilePart[] =
+        pdfAsImages && doc.contentType === 'application/pdf'
+          ? (await pdfPages(doc.content, pageLongSide)).map((page) => ({
+              type: 'file',
+              data: page,
+              mediaType: 'image/jpeg',
+            }))
+          : [{ type: 'file', data: doc.content, mediaType: doc.contentType }]
       const { text } = await generateText({
         model,
         messages: [
           {
             role: 'user',
             content: [
-              { type: 'file', data: doc.content, mediaType: doc.contentType },
+              ...files,
               {
                 type: 'text',
                 text: asked

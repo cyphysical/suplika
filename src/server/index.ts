@@ -32,7 +32,7 @@ import { assistantRoutes } from './assistant.js'
 import { assistantTools } from './assistantTools.js'
 import { appealTextRoutes, AppealTexts } from './appealTexts.js'
 import { modelOcr } from './ocr.js'
-import { languageModel } from './models.js'
+import { describeModel, languageModel, readsPdf } from './models.js'
 import { Scans } from './scans.js'
 import { isLoopback, readSettings } from './settings.js'
 import { Store } from './store.js'
@@ -49,8 +49,7 @@ async function main(): Promise<void> {
   log(
     `settings: DocNet ${s.docnetInsecure ? 'without certificate checks' : 'with certificate checks'}, ` +
       `listening on ${s.host}:${s.port}, ${s.pageSize} appeals per DocNet request, ` +
-      `assistant ${s.assistant ? `${s.assistant.provider} ${s.assistant.model}` : 'off'}, ` +
-      `OCR ${s.ocr ? `${s.ocr.provider} ${s.ocr.model}` : 'off'}, ` +
+      `assistant ${s.assistant ? describeModel(s.assistant) : 'off'}, OCR ${s.ocr ? describeModel(s.ocr) : 'off'}, ` +
       `writes to DocNet ${s.docnetWrites ? 'on confirmation' : 'off'}`,
   )
   if (!isLoopback(s.host)) {
@@ -102,7 +101,7 @@ async function main(): Promise<void> {
   // Ocr interface (ocr.ts).
   const texts =
     s.ocr &&
-    new AppealTexts(store, scans, modelOcr(languageModel(s.ocr), s.ocr.model), log)
+    new AppealTexts(store, scans, modelOcr(languageModel(s.ocr), s.ocr.model, { pdfAsImages: !readsPdf(s.ocr) }), log)
 
   ProvidersController.api = new ProviderRequests(client, db, store, scans, log)
 

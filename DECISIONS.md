@@ -240,8 +240,17 @@ Every product and design decision, one line each, with why: enough to rebuild Su
   model could later run inside the regulator's infrastructure and OpenRouter has none of the 16,000 input tokens a
   minute Google's Tier 1 allows Gemma, which a conversation with tool calls exceeds. Without it, Gemini through
   Google's API (`gemini-3.5-flash`) as before. `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL` pick other models at
-  the same provider. Gemma reads images but not PDFs: OpenRouter turns a PDF into text first, by default with Mistral
-  OCR ($2 per 1,000 pages), so a PDF scan is not read by Gemma.
+  the same provider.
+- **Any OpenAI-compatible server for the models** (2026-12-31): `SUPLIKA_MODEL_URL` (with `SUPLIKA_MODEL_API_KEY`
+  and both model variables) comes before OpenRouter and Gemini, so a self-hosted vLLM, the way the regulator would run
+  a model, works without code changes. Tried on Hugging Face endpoints with vLLM: Gemma 4 12B (`google/gemma-4-12B-it`,
+  with `--tool-call-parser gemma4` and `--reasoning-parser gemma4`) handled tool calls, Ukrainian answers and a printed
+  scan; Gemma 3 and models built on it (MamayLM 12B) chose tools right but answered with imitated tool output or `[]`,
+  as Gemma 3 has no tool-call format of its own. So the smallest model to size the regulator's hardware for is Gemma 4
+  12B.
+- **PDF scans go to every model but Gemini as page images** (2026-12-31), rendered with pdf.js at 2,000 px on the
+  longer side: vLLM refuses PDFs, and OpenRouter would have Mistral OCR turn them into text ($2 per 1,000 pages), so the
+  chosen model would not read them.
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
   recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
   (the AI SDK's `needsApproval`), `get_question_classifier`, and `set_appeal_classification_in_docnet`, also on
