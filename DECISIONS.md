@@ -162,6 +162,9 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## Screens
 
+- **A DocNet sign-in before any page, checking nothing for the demo** (2026-12-31): the person enters their DocNet
+  login and password; the browser keeps only the login, shown in the sidebar's footer with «Вийти», and drops the
+  password. Checking it against DocNet and keeping it safely wait for the access model (see «Planned»).
 - **One table for every list of stored entities** (`EntityTable`): server-side search and paging, a column chooser,
   row selection, deletion with a confirmation, and actions on the selected rows. Import dialogs list DocNet's records
   and use the plain table.

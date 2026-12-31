@@ -15,8 +15,10 @@ import { CitizenPage } from './pages/CitizenPage'
 import { CitizensPage } from './pages/CitizensPage'
 import { ExecutorPage } from './pages/ExecutorPage'
 import { ExecutorsPage } from './pages/ExecutorsPage'
+import { LoginPage } from './pages/LoginPage'
 import { QuestionsPage } from './pages/QuestionsPage'
 import { RequestPage } from './pages/RequestPage'
+import { SessionProvider, useSession } from './session'
 
 /**
  * Pages without the assistant, by path prefix. It is on every other page; settings, once they exist, are meant to go
@@ -28,13 +30,21 @@ export function App() {
   return (
     <ThemeProvider>
       <TooltipProvider delayDuration={300}>
-        <BrowserRouter>
-          <Shell />
-          <ThemedToaster />
-        </BrowserRouter>
+        <SessionProvider>
+          <BrowserRouter>
+            <SignedIn />
+            <ThemedToaster />
+          </BrowserRouter>
+        </SessionProvider>
       </TooltipProvider>
     </ThemeProvider>
   )
+}
+
+/** The sign-in until someone is signed in, then the application. */
+function SignedIn() {
+  const { login } = useSession()
+  return login === undefined ? <LoginPage /> : <Shell />
 }
 
 /**

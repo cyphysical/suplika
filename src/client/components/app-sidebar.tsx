@@ -2,6 +2,7 @@ import { ChevronRightIcon, FileTextIcon, TagsIcon, UserCogIcon, UsersIcon } from
 import { useState, type ComponentProps } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { UserMenu } from '@/components/UserMenu'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Sidebar,
@@ -78,6 +79,7 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       <SidebarFooter>
         <ThemeToggle />
+        <UserMenu />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
