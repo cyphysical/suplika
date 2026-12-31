@@ -161,7 +161,7 @@ export function appealTextRoutes(texts: AppealTexts | undefined): express.Router
     async (req, res, next) => {
       const fail = (status: number, message: string) => res.status(status).type('text/plain').send(message)
       if (texts === undefined) {
-        fail(503, 'OCR не налаштовано: задайте GEMINI_API_KEY')
+        fail(503, 'OCR не налаштовано: задайте OPENROUTER_API_KEY або GEMINI_API_KEY')
         return
       }
       try {

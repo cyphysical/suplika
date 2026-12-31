@@ -1,12 +1,11 @@
-import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { convertToModelMessages, jsonSchema, stepCountIs, streamText, tool, type ToolSet, type UIMessage } from 'ai'
+import { convertToModelMessages, jsonSchema, stepCountIs, streamText, tool, type LanguageModel, type ToolSet, type UIMessage } from 'ai'
 import express from 'express'
 import { errorMessage } from './errors.js'
 
-/** What the assistant needs: Gemini's API key and model. */
+/** The assistant's model, and its name as shown to the client. */
 export interface AssistantConfig {
-  apiKey: string
-  model: string
+  model: LanguageModel
+  name: string
 }
 
 /** Where the assistant keeps its conversations. The server's Store implements it. */
@@ -75,19 +74,20 @@ export function assistantRoutes(
   log: (message: string) => void,
 ): express.Router {
   const router = express.Router()
-  const google = config && createGoogleGenerativeAI({ apiKey: config.apiKey })
-
   router.get('/assistant', async (_req, res, next) => {
     try {
-      res.json({ model: config?.model ?? null, chat: config ? ((await store.latestAssistantChat()) ?? null) : null })
+      res.json({ model: config?.name ?? null, chat: config ? ((await store.latestAssistantChat()) ?? null) : null })
     } catch (err) {
       next(err)
     }
   })
 
   router.post('/assistant', express.json({ limit: '5mb' }), async (req, res) => {
-    if (config === undefined || google === undefined) {
-      res.status(503).type('text/plain').send('Модель асистента не налаштовано: задайте GEMINI_API_KEY')
+    if (config === undefined) {
+      res
+        .status(503)
+        .type('text/plain')
+        .send('Модель асистента не налаштовано: задайте OPENROUTER_API_KEY або GEMINI_API_KEY')
       return
     }
 
@@ -104,7 +104,7 @@ export function assistantRoutes(
       // Saved before the reply too, so a question survives a reply that fails.
       await store.saveAssistantChat(id, messages)
       const result = streamText({
-        model: google(config.model),
+        model: config.model,
         system: system(new Date().toISOString().slice(0, 10)),
         tools: { ...tools, get_current_page: currentPageTool(context) },
         stopWhen: stepCountIs(8),

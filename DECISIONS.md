@@ -232,10 +232,13 @@ Every product and design decision, one line each, with why: enough to rebuild Su
 
 ## AI
 
-- **Gemini by default for the assistant and OCR** (`gemini-3.5-flash`), each set separately by
-  `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL`. Gemma (`gemma-4-26b-a4b-it`) works for both, as fast, and could
-  run inside the regulator's infrastructure, but Google's Tier 1 allows it 16,000 input tokens a minute (2026-12-26),
-  which a conversation with tool calls exceeds. To revisit.
+- **Gemma through OpenRouter for the assistant and OCR** (2026-12-31; replaces Gemini by default):
+  `google/gemma-4-31b-it` when `OPENROUTER_API_KEY` is set, through its OpenAI-compatible API, since an open-weights
+  model could later run inside the regulator's infrastructure and OpenRouter has none of the 16,000 input tokens a
+  minute Google's Tier 1 allows Gemma, which a conversation with tool calls exceeds. Without it, Gemini through
+  Google's API (`gemini-3.5-flash`) as before. `SUPLIKA_ASSISTANT_MODEL` and `SUPLIKA_OCR_MODEL` pick other models at
+  the same provider. Gemma reads images but not PDFs: OpenRouter turns a PDF into text first, by default with Mistral
+  OCR ($2 per 1,000 pages), so a PDF scan is not read by Gemma.
 - **Assistant:** through the AI SDK, with read-only tools over Suplika's database and the open page, a tool to
   recognize a document on request, and `create_resolution_in_docnet`, which needs the person's approval in the chat
   (the AI SDK's `needsApproval`), `get_question_classifier`, and `set_appeal_classification_in_docnet`, also on

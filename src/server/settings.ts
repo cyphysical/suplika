@@ -1,3 +1,5 @@
+import type { ModelConfig } from './models.js'
+
 /** The server's settings, read from the environment by the entry point and nowhere else. */
 export interface Settings {
   docnetBaseUrl: string
@@ -14,15 +16,21 @@ export interface Settings {
   port: number
   /** Appeals per DocNet request. */
   pageSize: number
-  /** The assistant's model, through Google's API; undefined when no key is set, and the chat then shows previews. */
-  assistant: { apiKey: string; model: string } | undefined
-  /** The model that reads scans' text, through Google's API for now; undefined when no key is set, and no OCR. */
-  ocr: { apiKey: string; model: string } | undefined
+  /** The assistant's model; undefined when no key is set, and the chat then shows previews. */
+  assistant: ModelConfig | undefined
+  /** The model that reads scans' text; undefined when no key is set, and no OCR. */
+  ocr: ModelConfig | undefined
 }
 
 /**
- * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set, both through Google's API with
- * GEMINI_API_KEY. Gemini for now: Gemma (gemma-4-26b-a4b-it) works for both and is as fast, and as an open-weights
+ * The model when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set and OPENROUTER_API_KEY is: Gemma 4 31B,
+ * the Gemma that read handwriting best (DECISIONS.md), through OpenRouter, without Google's low limits for Gemma.
+ */
+export const defaultOpenRouterModel = 'google/gemma-4-31b-it'
+
+/**
+ * The models when SUPLIKA_OCR_MODEL and SUPLIKA_ASSISTANT_MODEL are not set and only GEMINI_API_KEY is, through
+ * Google's API. Gemini for now: Gemma (gemma-4-26b-a4b-it) works for both and is as fast, and as an open-weights
  * model could run inside the regulator's infrastructure, but on the paid Tier 1 Google allows it only 16,000 input
  * tokens a minute (2026-12-26), which a conversation with tool calls exceeds. Set either variable to use Gemma.
  */
@@ -76,15 +84,24 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     host,
     port,
     pageSize,
-    assistant:
-      (env.GEMINI_API_KEY ?? '') === ''
-        ? undefined
-        : { apiKey: env.GEMINI_API_KEY!, model: env.SUPLIKA_ASSISTANT_MODEL || defaultAssistantModel },
-    ocr:
-      (env.GEMINI_API_KEY ?? '') === ''
-        ? undefined
-        : { apiKey: env.GEMINI_API_KEY!, model: env.SUPLIKA_OCR_MODEL || defaultOcrModel },
+    assistant: modelConfig(env, env.SUPLIKA_ASSISTANT_MODEL, defaultAssistantModel),
+    ocr: modelConfig(env, env.SUPLIKA_OCR_MODEL, defaultOcrModel),
   }
+}
+
+/** Through OpenRouter when OPENROUTER_API_KEY is set, else Google's API when GEMINI_API_KEY is, else no model. */
+function modelConfig(
+  env: Record<string, string | undefined>,
+  model: string | undefined,
+  googleDefault: string,
+): ModelConfig | undefined {
+  if ((env.OPENROUTER_API_KEY ?? '') !== '') {
+    return { provider: 'openrouter', apiKey: env.OPENROUTER_API_KEY!, model: model || defaultOpenRouterModel }
+  }
+  if ((env.GEMINI_API_KEY ?? '') !== '') {
+    return { provider: 'google', apiKey: env.GEMINI_API_KEY!, model: model || googleDefault }
+  }
+  return undefined
 }
 
 /** Whether host is a loopback address, which only this machine can reach. */

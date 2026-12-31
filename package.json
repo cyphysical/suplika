@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@ai-sdk/react": "^4.0.216",
     "@expo-google-fonts/tinos": "^0.4.2",
     "@fontsource-variable/geist": "^5.3.1",
